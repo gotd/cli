@@ -162,7 +162,7 @@ func (a *app) newChatsListCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "list",
+		Use:   cmdList,
 		Short: "List dialogs with unread counts and flags",
 		Long: `List dialogs (chats) newest-first, with unread counts, pinned/muted/archived
 flags and a last-message preview.`,
