@@ -155,3 +155,21 @@ func TestRPCRejectsInvalidRequests(t *testing.T) {
 		})
 	}
 }
+
+func TestRPCRejectsTLIntOverflow(t *testing.T) {
+	catalog := telegramRPC()
+	for _, tc := range []struct {
+		method string
+		args   string
+	}{
+		{"messages.getHistory", `{"peer":{"_":"inputPeerSelf"},"offset_id":4294967297,
+			"offset_date":0,"add_offset":0,"limit":1,"max_id":0,"min_id":0,"hash":0}`},
+		{"messages.getMessagesViews", `{"peer":{"_":"inputPeerSelf"},"id":[4294967297],"increment":false}`},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			request, err := catalog.object(tc.method)
+			require.NoError(t, err)
+			require.ErrorContains(t, catalog.decodeObject([]byte(tc.args), request), "int32")
+		})
+	}
+}

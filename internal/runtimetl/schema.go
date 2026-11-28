@@ -38,6 +38,8 @@ const (
 	tlBytes    = "bytes"
 	tlBool     = "Bool"
 	tlPresence = "true"
+	tlInt128   = "int128"
+	tlInt256   = "int256"
 )
 
 var (

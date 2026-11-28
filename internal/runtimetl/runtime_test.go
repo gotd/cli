@@ -58,11 +58,40 @@ func TestRuntimeRPCEncodingAndDecoding(t *testing.T) {
 		decoded["items"].([]any)[0].(map[string]any)["data"] != "-9223372036854775808" {
 		t.Fatalf("unexpected result: %#v", decoded)
 	}
-	if _, err := s.Prepare("example.invoke", []byte(`{"input":{"_":"item","data":1},"text":"missing partner"}`)); err == nil {
-		t.Fatal("accepted incomplete shared flag fields")
+	if _, err := s.Prepare("example.invoke", []byte(`{"input":{"_":"item","data":"1"},"text":"missing partner"}`)); err == nil ||
+		!strings.Contains(err.Error(), `missing Telegram argument "other"`) {
+		t.Fatalf("expected missing flag partner error, got %v", err)
 	}
-	if _, err := s.Prepare("example.invoke", []byte(`{"input":{"_":"example.invoke","data":1}}`)); err == nil {
-		t.Fatal("accepted a method where the schema expects a constructor")
+	if _, err := s.Prepare("example.invoke",
+		[]byte(`{"input":{"_":"example.invoke","input":{"_":"item","data":"1"}}}`)); err == nil ||
+		!strings.Contains(err.Error(), `incompatible TL name "example.invoke" for Item`) {
+		t.Fatalf("expected incompatible constructor error, got %v", err)
+	}
+}
+
+func TestDecodeFileChunkWithFraming(t *testing.T) {
+	s, err := Parse([]byte(`// LAYER 234
+file#abc data:bytes = File;
+---functions---
+example.getFile#def = File;
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call, err := s.Prepare("example.getFile", []byte("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := bytes.Repeat([]byte{0x42}, 1<<20)
+	var wire bin.Buffer
+	wire.PutID(0xabc)
+	wire.PutBytes(chunk)
+	if err := call.Decode(&wire); err != nil {
+		t.Fatal(err)
+	}
+	decoded := call.Response.(map[string]any)["data"].([]byte)
+	if !bytes.Equal(decoded, chunk) {
+		t.Fatalf("file payload mismatch: decoded %d bytes", len(decoded))
 	}
 }
 

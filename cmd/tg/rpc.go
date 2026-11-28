@@ -209,6 +209,14 @@ func (c rpcCatalog) decodeValue(data json.RawMessage, into reflect.Value) error 
 	switch into.Kind() {
 	case reflect.Interface:
 		return c.decodeUnion(data, into)
+	case reflect.Int, reflect.Int32:
+		// gotd uses Go int for TL int, which always has 32 wire bits.
+		var value int32
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		into.SetInt(int64(value))
+		return nil
 	case reflect.Int64, reflect.Uint64:
 		if bytes.HasPrefix(data, []byte(`"`)) {
 			return decodeWideInteger(data, into)

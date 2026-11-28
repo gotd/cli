@@ -32,7 +32,7 @@ func Refresh(ctx context.Context, path string) (*Schema, error) {
 		}
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("Telegram Desktop schema returned HTTP %d", resp.StatusCode)
+			return nil, fmt.Errorf("fetch Telegram Desktop schema: HTTP %d", resp.StatusCode)
 		}
 		return readBounded(resp.Body)
 	})
@@ -67,7 +67,7 @@ func refresh(ctx context.Context, path string, now time.Time, fetch func(context
 func readBounded(reader io.Reader) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(reader, maxSchema+1))
 	if err == nil && len(data) > maxSchema {
-		return nil, fmt.Errorf("Telegram schema exceeds 2 MiB")
+		return nil, fmt.Errorf("cannot read Telegram schemas over 2 MiB")
 	}
 	return data, err
 }

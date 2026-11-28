@@ -16,7 +16,7 @@ import (
 const (
 	maxDepth    = 64
 	maxVector   = 16_384
-	maxResponse = 1 << 20
+	maxResponse = 2 << 20
 )
 
 // Call implements gotd's request encoder and response decoder for one TL method.
@@ -50,7 +50,7 @@ func (c *Call) Encode(out *bin.Buffer) error {
 
 func (c *Call) Decode(input *bin.Buffer) error {
 	if input.Len() > maxResponse {
-		return fmt.Errorf("cannot decode Telegram responses over 1 MiB")
+		return fmt.Errorf("cannot decode Telegram responses over 2 MiB")
 	}
 	decoded, err := c.schema.readValue(input, c.result, 0)
 	if err != nil {
@@ -152,7 +152,7 @@ func (s *Schema) writeValue(out *bin.Buffer, typ string, raw json.RawMessage, de
 			return "", fmt.Errorf("expected a string")
 		}
 		out.PutString(value)
-	case tlBytes, "int128", "int256":
+	case tlBytes, tlInt128, tlInt256:
 		return "", writeBinary(out, typ, raw)
 	case tlBool, tlPresence:
 		var value bool
@@ -174,7 +174,7 @@ func writeBinary(out *bin.Buffer, typ string, raw json.RawMessage) error {
 		return fmt.Errorf("expected a base64 string")
 	}
 	value, err := base64.StdEncoding.Strict().DecodeString(encoded)
-	if err != nil || (typ == "int128" && len(value) != 16) || (typ == "int256" && len(value) != 32) {
+	if err != nil || (typ == tlInt128 && len(value) != 16) || (typ == tlInt256 && len(value) != 32) {
 		return fmt.Errorf("invalid TL bytes")
 	}
 	if typ == tlBytes {
@@ -254,10 +254,10 @@ func (s *Schema) readValue(input *bin.Buffer, typ string, depth int) (any, error
 		return value, err
 	case tlBytes:
 		return input.Bytes()
-	case "int128":
+	case tlInt128:
 		data, err := input.Int128()
 		return data[:], err
-	case "int256":
+	case tlInt256:
 		data, err := input.Int256()
 		return data[:], err
 	case tlBool:
