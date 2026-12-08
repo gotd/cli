@@ -149,6 +149,18 @@ type Message struct {
 	// PostAuthor is the signature of a channel post.
 	PostAuthor string
 	GroupedID  int64
+	// Reactions are the counts of reactions, in server order.
+	Reactions []Reaction
+}
+
+// Reaction is the count of one reaction to a message.
+type Reaction struct {
+	// Emoji is the reaction: an emoji, or a placeholder for custom emoji
+	// and paid reactions.
+	Emoji string
+	Count int
+	// Chosen: one of ours.
+	Chosen bool
 }
 
 // IsService reports whether the message is a service message.
@@ -182,12 +194,17 @@ func (d *Dialog) Muted(now time.Time) bool { return d.MuteUntil.After(now) }
 // Unread reports whether the dialog has unread messages or the unread mark.
 func (d *Dialog) Unread() bool { return d.UnreadCount > 0 || d.UnreadMark }
 
+// ArchiveFolderID is the peer folder of archived chats.
+const ArchiveFolderID = 1
+
 // Folder is a dialog filter shown as a tab.
 type Folder struct {
 	ID    int
 	Title string
 	// Default is the "All chats" folder, with no rules.
 	Default bool
+	// Archive is the archived chats, a peer folder rather than a filter.
+	Archive bool
 
 	Contacts        bool
 	NonContacts     bool

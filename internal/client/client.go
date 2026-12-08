@@ -78,6 +78,13 @@ func (c *Client) publish(ch Changes) {
 			}
 		}()
 	}
+	for _, peer := range ch.RefetchPins {
+		go func() {
+			if err := c.LoadPinned(c.ctx, peer); err != nil && c.ctx.Err() == nil {
+				c.log.Warn("Load pinned", zap.Error(err))
+			}
+		}()
+	}
 	if ch.RefetchFolders {
 		go func() {
 			if err := c.LoadFolders(c.ctx); err != nil && c.ctx.Err() == nil {
@@ -150,12 +157,22 @@ func (c *Client) inputChannel(peer PeerID) (*tg.InputChannel, error) {
 	return &tg.InputChannel{ChannelID: p.ID.ID, AccessHash: p.AccessHash}, nil
 }
 
-// LoadDialogs loads the dialog list page by page, publishing each page.
-// pause is waited between pages, to spread the requests.
+// LoadDialogs loads the dialog list page by page, publishing each page,
+// then the archive. pause is waited between pages, to spread the requests.
 func (c *Client) LoadDialogs(ctx context.Context, pause time.Duration) error {
+	if err := c.loadDialogs(ctx, 0, pause); err != nil {
+		return err
+	}
+	return c.loadDialogs(ctx, ArchiveFolderID, pause)
+}
+
+func (c *Client) loadDialogs(ctx context.Context, folder int, pause time.Duration) error {
 	req := &tg.MessagesGetDialogsRequest{
 		OffsetPeer: &tg.InputPeerEmpty{},
 		Limit:      dialogsPage,
+	}
+	if folder != 0 {
+		req.SetFolderID(folder)
 	}
 	for {
 		r, err := c.api.MessagesGetDialogs(ctx, req)
@@ -168,7 +185,7 @@ func (c *Client) LoadDialogs(ctx context.Context, pause time.Duration) error {
 		}
 		_, slice := r.(*tg.MessagesDialogsSlice)
 		last := !slice || len(d.GetDialogs()) < dialogsPage
-		c.publish(c.state.ApplyDialogs(d.GetDialogs(), d.GetMessages(), d.GetUsers(), d.GetChats(), last))
+		c.publish(c.state.ApplyDialogs(d.GetDialogs(), d.GetMessages(), d.GetUsers(), d.GetChats(), last && folder == 0))
 		if last {
 			return nil
 		}
@@ -551,4 +568,85 @@ func (c *Client) SearchGlobal(ctx context.Context, q string) ([]SearchResult, er
 		return nil, nil
 	}
 	return c.searchResults(m), nil
+}
+
+// pinnedLimit is how many pinned messages of a dialog are fetched.
+const pinnedLimit = 100
+
+// LoadPinned fetches the pinned messages of a dialog.
+func (c *Client) LoadPinned(ctx context.Context, peer PeerID) error {
+	ip, err := c.input(peer)
+	if err != nil {
+		return err
+	}
+	r, err := c.api.MessagesSearch(ctx, &tg.MessagesSearchRequest{
+		Peer:   ip,
+		Filter: &tg.InputMessagesFilterPinned{},
+		Limit:  pinnedLimit,
+	})
+	if err != nil {
+		return errors.Wrap(err, "messages.search")
+	}
+	m, ok := r.AsModified()
+	if !ok {
+		return nil
+	}
+	c.publish(c.state.SetPinned(peer, m.GetMessages(), m.GetUsers(), m.GetChats()))
+	return nil
+}
+
+// Pin pins a message, or unpins it. In private chats oneSide pins it only
+// for us.
+func (c *Client) Pin(ctx context.Context, peer PeerID, id int, unpin, oneSide bool) error {
+	ip, err := c.input(peer)
+	if err != nil {
+		return err
+	}
+	r, err := c.api.MessagesUpdatePinnedMessage(ctx, &tg.MessagesUpdatePinnedMessageRequest{
+		Peer:      ip,
+		ID:        id,
+		Unpin:     unpin,
+		PmOneside: oneSide && peer.Kind == KindUser,
+	})
+	if err != nil {
+		return errors.Wrap(err, "messages.updatePinnedMessage")
+	}
+	c.applyUpdates(r)
+	return nil
+}
+
+// React sets our reaction to a message; an empty emoji removes it.
+func (c *Client) React(ctx context.Context, peer PeerID, id int, emoji string) error {
+	ip, err := c.input(peer)
+	if err != nil {
+		return err
+	}
+	req := &tg.MessagesSendReactionRequest{Peer: ip, MsgID: id}
+	if emoji != "" {
+		req.SetReaction([]tg.ReactionClass{&tg.ReactionEmoji{Emoticon: emoji}})
+	}
+	r, err := c.api.MessagesSendReaction(ctx, req)
+	if err != nil {
+		return errors.Wrap(err, "messages.sendReaction")
+	}
+	c.applyUpdates(r)
+	return nil
+}
+
+// Archive moves a dialog to the archive, or back to the main list.
+func (c *Client) Archive(ctx context.Context, peer PeerID, archived bool) error {
+	ip, err := c.input(peer)
+	if err != nil {
+		return err
+	}
+	folder := 0
+	if archived {
+		folder = ArchiveFolderID
+	}
+	r, err := c.api.FoldersEditPeerFolders(ctx, []tg.InputFolderPeer{{Peer: ip, FolderID: folder}})
+	if err != nil {
+		return errors.Wrap(err, "folders.editPeerFolders")
+	}
+	c.applyUpdates(r)
+	return nil
 }

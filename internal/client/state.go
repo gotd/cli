@@ -9,8 +9,11 @@ import (
 	"github.com/gotd/td/tg"
 )
 
-// allChats is the title of the default folder.
-const allChats = "All"
+// Titles of the folders that are not filters.
+const (
+	allChats     = "All"
+	archiveTitle = "Archive"
+)
 
 // typingTimeout is how long a typing action lasts without a repeat, as in
 // tdesktop (data/data_session.cpp, kTypingTimeout... 6 seconds).
@@ -54,12 +57,16 @@ type Changes struct {
 	Refresh []PeerID
 	// RefetchFolders: the folder list changed on the server.
 	RefetchFolders bool
+	// Pins: pinned messages of these dialogs changed.
+	Pins []PeerID
+	// RefetchPins: these dialogs have pinned messages we don't have.
+	RefetchPins []PeerID
 }
 
 // Empty reports whether nothing changed.
 func (c Changes) Empty() bool {
 	return !c.Dialogs && !c.Folders && !c.Typing && len(c.History) == 0 &&
-		len(c.Refresh) == 0 && !c.RefetchFolders
+		len(c.Refresh) == 0 && !c.RefetchFolders && len(c.Pins) == 0 && len(c.RefetchPins) == 0
 }
 
 // Merge adds other to c.
@@ -74,7 +81,28 @@ func (c *Changes) Merge(other Changes) {
 	for _, p := range other.Refresh {
 		c.refresh(p)
 	}
+	for _, p := range other.Pins {
+		c.pins(p)
+	}
+	for _, p := range other.RefetchPins {
+		c.refetchPins(p)
+	}
 }
+
+func (c *Changes) pins(p PeerID) {
+	if !slices.Contains(c.Pins, p) {
+		c.Pins = append(c.Pins, p)
+	}
+}
+
+func (c *Changes) refetchPins(p PeerID) {
+	if !slices.Contains(c.RefetchPins, p) {
+		c.RefetchPins = append(c.RefetchPins, p)
+	}
+}
+
+// HasPins reports whether the pinned messages of p changed.
+func (c Changes) HasPins(p PeerID) bool { return slices.Contains(c.Pins, p) }
 
 func (c *Changes) history(p PeerID) {
 	if !slices.Contains(c.History, p) {
@@ -110,6 +138,7 @@ type State struct {
 	// has no peer (tdesktop Data::Session::processMessagesDeleted).
 	index   map[int]PeerID
 	typing  map[PeerID][]Typing
+	pins    map[PeerID]*pinsState
 	folders []Folder
 	// allDialogs: the whole dialog list is loaded.
 	allDialogs bool
@@ -123,6 +152,7 @@ func NewState() *State {
 		histories: map[PeerID]*History{},
 		index:     map[int]PeerID{},
 		typing:    map[PeerID][]Typing{},
+		pins:      map[PeerID]*pinsState{},
 	}
 }
 
@@ -483,6 +513,12 @@ func (s *State) Dialogs(f *Folder, now time.Time) []DialogView {
 	}
 	var entries []entry
 	for _, ds := range s.dialogs {
+		if f != nil && f.Archive {
+			if ds.FolderID == ArchiveFolderID {
+				entries = append(entries, entry{ds: ds, pinned: ds.Pinned, order: ds.pinnedOrder})
+			}
+			continue
+		}
 		if f == nil || f.Default {
 			if ds.FolderID != 0 {
 				continue
@@ -601,14 +637,21 @@ func (s *State) SetFolders(filters []tg.DialogFilterClass) Changes {
 	return Changes{Folders: true, Dialogs: true}
 }
 
-// Folders returns the folders.
+// Folders returns the folders, and the archive last when it has chats.
 func (s *State) Folders() []Folder {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.folders) == 0 {
-		return []Folder{{Title: allChats, Default: true}}
+	out := slices.Clone(s.folders)
+	if len(out) == 0 {
+		out = []Folder{{Title: allChats, Default: true}}
 	}
-	return slices.Clone(s.folders)
+	for _, ds := range s.dialogs {
+		if ds.FolderID == ArchiveFolderID {
+			out = append(out, Folder{ID: -ArchiveFolderID, Title: archiveTitle, Archive: true})
+			break
+		}
+	}
+	return out
 }
 
 func inputPeerIDs(peers []tg.InputPeerClass) []PeerID {
