@@ -55,7 +55,7 @@ func (m *Model) composerHeight() int {
 
 // historyHeight is the height of the message area.
 func (m *Model) historyHeight() int {
-	h := m.mainHeight() - 2 - m.composerHeight()
+	h := m.mainHeight() - lipgloss.Height(m.chatHeader(m.historyWidth())) - m.composerHeight()
 	if len(m.st.TypingNames(m.peer, m.now())) > 0 && h > 1 {
 		h--
 	}

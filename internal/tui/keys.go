@@ -45,6 +45,10 @@ func keyHelp() [][2]string {
 		{"e", "edit"},
 		{"d", "delete"},
 		{"f", "forward"},
+		{"p", "pin / unpin"},
+		{"P", "go to pinned message"},
+		{"+", "react"},
+		{"A", "archive / unarchive chat"},
 		{"y", "copy text"},
 		{"s", "show spoilers"},
 		{"ctrl+k", "commands"},
@@ -173,6 +177,10 @@ func (m *Model) dialogsKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 	case "i", "a":
 		return m.setFocus(focusComposer)
+	case "A":
+		if m.cursor >= 0 && m.cursor < len(m.dialogs) {
+			return m.toggleArchive(m.dialogs[m.cursor].Dialog.Peer)
+		}
 	case "?":
 		m.overlay = &helpOverlay{}
 	case "q":
@@ -223,12 +231,22 @@ func (m *Model) historyKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.startEdit()
 	case "d":
 		if msg, ok := m.selected(); ok {
-			m.overlay = &confirmOverlay{msg: msg, peer: m.peer}
+			m.overlay = newDeleteOverlay(m, msg)
 		}
 	case "f":
 		if msg, ok := m.selected(); ok && !msg.IsService() {
 			m.overlay = newForwardPicker(m, msg)
 		}
+	case "p":
+		return m.togglePin()
+	case "P":
+		return m.jumpPinned()
+	case "+":
+		if msg, ok := m.selected(); ok && !msg.IsService() {
+			m.overlay = newReactionPicker(m, msg)
+		}
+	case "A":
+		return m.toggleArchive(m.peer)
 	case "y":
 		if msg, ok := m.selected(); ok {
 			m.setStatus("copied", false)
