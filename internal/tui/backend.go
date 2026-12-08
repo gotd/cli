@@ -1,0 +1,33 @@
+// Package tui is the interactive Telegram client: a Bubble Tea program over
+// the state of internal/client.
+package tui
+
+import (
+	"context"
+	"time"
+
+	"github.com/gotd/cli/internal/client"
+)
+
+// Backend is what the UI needs from the client. *client.Client implements
+// it; tests use a fake over a real client.State.
+type Backend interface {
+	State() *client.State
+	Notify() <-chan struct{}
+	TakeChanges() client.Changes
+
+	LoadDialogs(ctx context.Context, pause time.Duration) error
+	LoadFolders(ctx context.Context) error
+	LoadHistory(ctx context.Context, peer client.PeerID, mode client.HistoryMode, anchor int) error
+	Send(ctx context.Context, peer client.PeerID, text string, replyTo int) error
+	Edit(ctx context.Context, peer client.PeerID, id int, text string) error
+	Delete(ctx context.Context, peer client.PeerID, ids []int, revoke bool) error
+	Forward(ctx context.Context, from client.PeerID, ids []int, to client.PeerID) error
+	ReadHistory(ctx context.Context, peer client.PeerID, maxID int) error
+	SaveDraft(ctx context.Context, peer client.PeerID, text string, replyTo int) error
+	SetTyping(ctx context.Context, peer client.PeerID) error
+	Search(ctx context.Context, peer client.PeerID, q string) ([]client.SearchResult, error)
+	SearchGlobal(ctx context.Context, q string) ([]client.SearchResult, error)
+}
+
+var _ Backend = (*client.Client)(nil)
