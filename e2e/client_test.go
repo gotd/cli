@@ -257,3 +257,55 @@ func TestDraft(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, "черновик", d.Draft.Text)
 }
+
+func TestReplyForwardEntities(t *testing.T) {
+	srv := teledtest.NewMemory(t)
+	biba := start(t, srv, bibaPhone, "Биба")
+	boba := start(t, srv, bobaPhone, "Боба")
+	bobaID := biba.know(t, bobaPhone, "Боба")
+	bibaID := boba.know(t, bibaPhone, "Биба")
+
+	// Boba writes in bold, through the raw API: the client sends plain text.
+	bold := []tg.MessageEntityClass{&tg.MessageEntityBold{Offset: 0, Length: 6}}
+	_, err := boba.api.MessagesSendMessage(boba.ctx(t), &tg.MessagesSendMessageRequest{
+		Peer:     &tg.InputPeerUser{UserID: biba.user.ID, AccessHash: biba.user.AccessHash},
+		Message:  "важное",
+		Entities: bold,
+		RandomID: 1,
+	})
+	require.NoError(t, err)
+
+	var orig client.Message
+	biba.eventually(t, "bold message", func() bool {
+		d, ok := biba.State().Dialog(bobaID)
+		if !ok || d.Top == nil {
+			return false
+		}
+		orig = *d.Top
+		return orig.Text == "важное"
+	})
+	require.Equal(t, bold, orig.Entities)
+
+	// Biba answers it: Boba sees the reply to his own message.
+	require.NoError(t, biba.Send(biba.ctx(t), bobaID, "понял", orig.ID))
+	require.NoError(t, boba.LoadHistory(boba.ctx(t), bibaID, client.Around, 0))
+	boba.eventually(t, "reply", func() bool {
+		h := boba.State().History(bibaID)
+		return lastText(h) == "понял"
+	})
+	h := boba.State().History(bibaID)
+	answer := h.Messages[len(h.Messages)-1]
+	require.Equal(t, h.Messages[0].ID, answer.ReplyTo, "the reply points at Boba's copy")
+
+	// Biba forwards Boba's message to Saved Messages, keeping the author and
+	// the formatting.
+	self := client.User(biba.State().Self().ID)
+	require.NoError(t, biba.Forward(biba.ctx(t), bobaID, []int{orig.ID}, self))
+	require.NoError(t, biba.LoadHistory(biba.ctx(t), self, client.Around, 0))
+	saved := biba.State().History(self)
+	require.NotEmpty(t, saved.Messages)
+	fwd := saved.Messages[len(saved.Messages)-1]
+	require.Equal(t, "важное", fwd.Text)
+	require.Equal(t, "Боба", fwd.FwdFrom)
+	require.Equal(t, bold, fwd.Entities)
+}
