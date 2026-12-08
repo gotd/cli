@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 
 	"github.com/go-faster/errors"
 	"github.com/spf13/cobra"
@@ -13,10 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/term"
 
-	"github.com/gotd/log/logzap"
 	"github.com/gotd/td/telegram"
-	"github.com/gotd/td/telegram/updates"
-	"github.com/gotd/td/telegram/updates/hook"
 	"github.com/gotd/td/tg"
 
 	"github.com/gotd/cli/internal/client"
@@ -66,41 +62,6 @@ func (a *app) tuiLogger() (*zap.Logger, string, error) {
 	return lg, path, nil
 }
 
-// lazyManager is the updates manager, set once logged in: the client
-// delivers updates and runs hooks before that.
-type lazyManager struct {
-	p atomic.Pointer[updates.Manager]
-}
-
-// Handle implements telegram.UpdateHandler.
-func (l *lazyManager) Handle(ctx context.Context, u tg.UpdatesClass) error {
-	if m := l.p.Load(); m != nil {
-		return m.Handle(ctx, u)
-	}
-	return nil
-}
-
-// HandleAffected implements hook.AffectedHandler.
-func (l *lazyManager) HandleAffected(ctx context.Context, channelID int64, pts, ptsCount int) error {
-	if m := l.p.Load(); m != nil {
-		return m.HandleAffected(ctx, channelID, pts, ptsCount)
-	}
-	return nil
-}
-
-// fanout passes updates to several handlers.
-type fanout []telegram.UpdateHandler
-
-func (f fanout) Handle(ctx context.Context, u tg.UpdatesClass) error {
-	var errs []error
-	for _, h := range f {
-		if err := h.Handle(ctx, u); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return errors.Join(errs...)
-}
-
 func (a *app) runTUI(ctx context.Context) error {
 	if err := a.ensureActive(); err != nil {
 		return err
@@ -118,17 +79,11 @@ func (a *app) runTUI(ctx context.Context) error {
 		return err
 	}
 
-	mgr := &lazyManager{}
+	upd := &client.Updates{}
 	// The dispatcher only serves the QR login token before the UI starts.
 	d := tg.NewUpdateDispatcher()
 	opts := a.optionsFor(st, runParams{auth: authUser, updates: true}, d)
-	opts.UpdateHandler = fanout{d, mgr}
-	opts.Middlewares = append(opts.Middlewares,
-		// Updates of our own calls (sends, edits) and the pts of reads and
-		// deletes go through the manager, so its state follows them.
-		hook.UpdateHook(mgr.Handle),
-		hook.AffectedHook(mgr),
-	)
+	upd.Install(&opts, d)
 	if err := applyServer(&opts, st.acc); err != nil {
 		return err
 	}
@@ -139,7 +94,7 @@ func (a *app) runTUI(ctx context.Context) error {
 			if err := a.tuiAuth(ctx, tgc, d); err != nil {
 				return err
 			}
-			if err := a.tuiSession(ctx, tgc.API(), mgr, lg); err != nil {
+			if err := a.tuiSession(ctx, tgc.API(), upd, lg); err != nil {
 				return errors.Wrapf(err, "log: %s", logPath)
 			}
 			return nil
@@ -148,39 +103,25 @@ func (a *app) runTUI(ctx context.Context) error {
 }
 
 // tuiSession runs the updates manager and the UI until the UI quits.
-func (a *app) tuiSession(ctx context.Context, api *tg.Client, mgr *lazyManager, lg *zap.Logger) error {
+func (a *app) tuiSession(ctx context.Context, api *tg.Client, upd *client.Updates, lg *zap.Logger) error {
 	st := a.active
 	pm, err := a.managerFor(api, st)
 	if err != nil {
 		return err
 	}
-	if err := pm.Init(ctx); err != nil {
+	sess, err := upd.Start(ctx, api, pm.Manager, lg)
+	if err != nil {
 		return err
 	}
-	state := client.NewState()
-	cl := client.New(ctx, api, state, lg.Named("client"))
-	if err := cl.Init(ctx); err != nil {
-		return err
-	}
-	m := updates.New(updates.Config{
-		Handler:      pm.UpdateHook(cl),
-		AccessHasher: pm.Manager,
-		Logger:       logzap.New(lg.Named("updates")),
-	})
-	mgr.p.Store(m)
-
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
-		// Nothing is stored locally yet, so there is nothing to catch up:
-		// start from the server's state.
-		err := m.Run(gctx, api, state.Self().ID, updates.AuthOptions{Forget: true})
-		if err != nil && gctx.Err() == nil {
+		if err := sess.Run(gctx); err != nil && gctx.Err() == nil {
 			lg.Error("Updates stopped", zap.Error(err))
 		}
 		return nil
 	})
 	g.Go(func() error {
-		if err := tui.Run(gctx, cl, tui.Options{Account: st.label}); err != nil {
+		if err := tui.Run(gctx, sess.Client, tui.Options{Account: st.label}); err != nil {
 			return errors.Wrap(err, "ui")
 		}
 		return errUIQuit

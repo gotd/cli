@@ -52,7 +52,7 @@ func dialog(p tg.PeerClass, top, readIn, unread int) *tg.Dialog {
 	return &tg.Dialog{Peer: p, TopMessage: top, ReadInboxMaxID: readIn, UnreadCount: unread}
 }
 
-func peers(views []DialogView) []PeerID {
+func peerIDs(views []DialogView) []PeerID {
 	out := make([]PeerID, 0, len(views))
 	for _, v := range views {
 		out = append(out, v.Peer.ID)
@@ -196,18 +196,18 @@ func TestDialogOrder(t *testing.T) {
 		},
 		nil, nil, true,
 	)
-	require.Equal(t, []PeerID{Chat(groupID), User(bobID), User(aliceID)}, peers(s.Dialogs(nil, t0)))
+	require.Equal(t, []PeerID{Chat(groupID), User(bobID), User(aliceID)}, peerIDs(s.Dialogs(nil, t0)))
 
 	// A draft newer than the last message moves the dialog up.
 	s.ApplyUpdates([]tg.UpdateClass{&tg.UpdateDraftMessage{
 		Peer:  &tg.PeerUser{UserID: aliceID},
 		Draft: &tg.DraftMessage{Message: "draft", Date: int(t0.Add(3 * time.Hour).Unix())},
 	}}, nil, nil, t0)
-	require.Equal(t, []PeerID{Chat(groupID), User(aliceID), User(bobID)}, peers(s.Dialogs(nil, t0)))
+	require.Equal(t, []PeerID{Chat(groupID), User(aliceID), User(bobID)}, peerIDs(s.Dialogs(nil, t0)))
 
 	// Pinning puts a dialog on top of the pinned ones.
 	s.ApplyUpdates([]tg.UpdateClass{&tg.UpdateDialogPinned{Pinned: true, Peer: &tg.DialogPeer{Peer: &tg.PeerUser{UserID: bobID}}}}, nil, nil, t0)
-	require.Equal(t, []PeerID{User(bobID), Chat(groupID), User(aliceID)}, peers(s.Dialogs(nil, t0)))
+	require.Equal(t, []PeerID{User(bobID), Chat(groupID), User(aliceID)}, peerIDs(s.Dialogs(nil, t0)))
 
 	// Explicit order.
 	s.ApplyUpdates([]tg.UpdateClass{func() tg.UpdateClass {
@@ -215,7 +215,7 @@ func TestDialogOrder(t *testing.T) {
 		u.SetOrder([]tg.DialogPeerClass{&tg.DialogPeer{Peer: &tg.PeerUser{UserID: aliceID}}})
 		return u
 	}()}, nil, nil, t0)
-	require.Equal(t, []PeerID{User(aliceID), User(bobID), Chat(groupID)}, peers(s.Dialogs(nil, t0)))
+	require.Equal(t, []PeerID{User(aliceID), User(bobID), Chat(groupID)}, peerIDs(s.Dialogs(nil, t0)))
 }
 
 func TestFolders(t *testing.T) {
@@ -243,9 +243,9 @@ func TestFolders(t *testing.T) {
 	require.Len(t, f, 4)
 	require.True(t, f[0].Default)
 
-	require.ElementsMatch(t, []PeerID{User(aliceID), User(bobID)}, peers(s.Dialogs(&f[1], t0)))
-	require.ElementsMatch(t, []PeerID{User(bobID), Chat(groupID)}, peers(s.Dialogs(&f[2], t0)))
-	require.ElementsMatch(t, []PeerID{Channel(chanID)}, peers(s.Dialogs(&f[3], t0)))
+	require.ElementsMatch(t, []PeerID{User(aliceID), User(bobID)}, peerIDs(s.Dialogs(&f[1], t0)))
+	require.ElementsMatch(t, []PeerID{User(bobID), Chat(groupID)}, peerIDs(s.Dialogs(&f[2], t0)))
+	require.ElementsMatch(t, []PeerID{Channel(chanID)}, peerIDs(s.Dialogs(&f[3], t0)))
 }
 
 func TestTyping(t *testing.T) {
