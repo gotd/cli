@@ -223,7 +223,11 @@ func (a *app) connectWith(
 	if err != nil {
 		return err
 	}
-	client := telegram.NewClient(appID, appHash, a.optionsFor(st, rp, d))
+	opts := a.optionsFor(st, rp, d)
+	if err := applyServer(&opts, st.acc); err != nil {
+		return err
+	}
+	client := telegram.NewClient(appID, appHash, opts)
 
 	if err := a.waiter.Run(ctx, func(ctx context.Context) error {
 		return client.Run(ctx, func(ctx context.Context) error {

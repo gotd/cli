@@ -63,6 +63,15 @@ below apply to every command.`,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			return a.before(cmd)
 		},
+		// Bare `tg` in a terminal opens the interactive client; anywhere
+		// else (pipes, scripts, agents, -o json) it prints help.
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !a.interactive() {
+				return cmd.Help()
+			}
+			return a.runTUI(cmd.Context())
+		},
 	}
 
 	root.SetGlobalNormalizationFunc(normalizeFlag)
@@ -159,6 +168,7 @@ below apply to every command.`,
 		a.newRecentActionsCmd(),
 		a.newProfileCmd(),
 		a.newFoldersCmd(),
+		a.newTUICmd(),
 	)
 	root.AddCommand(newDocsCmd(root))
 

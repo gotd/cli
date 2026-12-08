@@ -47,6 +47,14 @@ existing file session is migrated into the Keychain automatically on first use.
 Set `keychain: false` in the config to keep it in a file alongside the config
 instead (useful for headless macOS). Other platforms always use a file.
 
+### Interactive client
+
+Run `tg` with no command in a terminal to open a full-screen client: folders,
+chat list, history, replies, edits, deletes, forwards, search and drafts. Press
+`?` for keys and `ctrl+k` for commands. Logs go to `tui.log` next to the
+config. Anywhere else (pipes, scripts, agents, `-o json`) bare `tg` prints help
+as before.
+
 ### Login options
 
 ```console
@@ -139,4 +147,18 @@ production (so the same app-id/app-hash requirement applies):
 $ tg init --test                # persists test: true
 $ tg login --phone 9996621234   # test number for DC 2; the code is 22222
 $ tg whoami
+```
+
+## Using a local server
+
+For development without touching real Telegram, point an account at a local
+[teled](https://github.com/gotd/teled) server. With no database it keeps
+everything in memory, accepts any number with the code `12345` and lets you
+sign up:
+
+```console
+$ teled --key _testdata/test.key.pem --host 127.0.0.1 --port 10443
+$ tg accounts add biba --server 127.0.0.1:10443 --server-key /path/to/teled/_testdata/test.key.pem
+$ tg login --account biba --phone +15550003333
+$ tg --account biba
 ```

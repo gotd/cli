@@ -26,6 +26,9 @@ type termAuth struct {
 	password string
 	in       *bufio.Reader
 	out      io.Writer
+	// signUp allows creating the account: only on custom servers (teled),
+	// never on Telegram itself.
+	signUp bool
 }
 
 func (t termAuth) prompt(label string) (string, error) {
@@ -57,8 +60,19 @@ func (t termAuth) Code(_ context.Context, _ *tg.AuthSentCode) (string, error) {
 	return t.prompt("Code (sent via Telegram): ")
 }
 
-func (termAuth) SignUp(context.Context) (auth.UserInfo, error) {
-	return auth.UserInfo{}, errors.New("sign up is not supported; use an existing account")
+func (t termAuth) SignUp(context.Context) (auth.UserInfo, error) {
+	if !t.signUp {
+		return auth.UserInfo{}, errors.New("sign up is not supported; use an existing account")
+	}
+	first, err := t.prompt("New account, first name: ")
+	if err != nil {
+		return auth.UserInfo{}, err
+	}
+	last, err := t.prompt("Last name (optional): ")
+	if err != nil {
+		return auth.UserInfo{}, err
+	}
+	return auth.UserInfo{FirstName: first, LastName: last}, nil
 }
 
 func (termAuth) AcceptTermsOfService(_ context.Context, _ tg.HelpTermsOfService) error {
@@ -72,6 +86,7 @@ func (a *app) loginPhone(ctx context.Context, client *telegram.Client, phone, pa
 		password: password,
 		in:       bufio.NewReader(os.Stdin),
 		out:      os.Stderr,
+		signUp:   a.active != nil && a.active.acc.Server != "",
 	}
 	flow := auth.NewFlow(ua, auth.SendCodeOptions{})
 	if err := flow.Run(ctx, client.Auth()); err != nil {

@@ -24,6 +24,14 @@ type Account struct {
 	Proxy string `yaml:"proxy,omitempty"`
 	// Test connects to the Telegram test server.
 	Test bool `yaml:"test,omitempty"`
+	// Server is the host:port of a custom MTProto server, e.g. a local
+	// teled (github.com/gotd/teled) for development without touching real
+	// Telegram. ServerKey is a PEM file with its RSA key (public, or the
+	// private one to take the public part from); ServerDC is the DC it
+	// serves, 1 by default.
+	Server    string `yaml:"server,omitempty"`
+	ServerKey string `yaml:"server_key,omitempty"`
+	ServerDC  int    `yaml:"server_dc,omitempty"`
 }
 
 // Config is the persisted CLI configuration.
