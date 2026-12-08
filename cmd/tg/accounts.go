@@ -110,6 +110,8 @@ func (a *app) newAccountsAddCmd() *cobra.Command {
 		token   string
 		proxy   string
 		test    bool
+		server  string
+		key     string
 	)
 
 	cmd := &cobra.Command{
@@ -126,11 +128,16 @@ func (a *app) newAccountsAddCmd() *cobra.Command {
 				a.cfg.Accounts = map[string]Account{}
 			}
 			a.cfg.Accounts[label] = Account{
-				AppID:    appID,
-				AppHash:  appHash,
-				BotToken: token,
-				Proxy:    proxy,
-				Test:     test,
+				AppID:     appID,
+				AppHash:   appHash,
+				BotToken:  token,
+				Proxy:     proxy,
+				Test:      test,
+				Server:    server,
+				ServerKey: key,
+			}
+			if (server == "") != (key == "") {
+				return errors.New("--server and --server-key go together")
 			}
 			if err := saveConfig(a.configPath, a.cfg); err != nil {
 				return err
@@ -146,6 +153,8 @@ func (a *app) newAccountsAddCmd() *cobra.Command {
 	fs.StringVar(&token, "token", "", "optional bot token")
 	fs.StringVar(&proxy, "proxy", "", "optional per-account proxy URL")
 	fs.BoolVar(&test, "test", false, "create the account against the telegram test server")
+	fs.StringVar(&server, "server", "", "host:port of a custom MTProto server (e.g. a local teled)")
+	fs.StringVar(&key, "server-key", "", "PEM file with the RSA key of --server")
 
 	return cmd
 }
