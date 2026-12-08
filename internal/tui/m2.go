@@ -26,7 +26,7 @@ var reactions = []struct{ emoji, name string }{ //nolint:gochecknoglobals // con
 	{"🙏", "pray"},
 	{"👌", "ok"},
 	{"😢", "cry"},
-	{"💩", "poo"},
+	{"😍", "heart eyes"},
 }
 
 // pinned returns the pinned messages of the open dialog, newest first.
