@@ -623,7 +623,9 @@ func (c *Client) React(ctx context.Context, peer PeerID, id int, emoji string) e
 	}
 	req := &tg.MessagesSendReactionRequest{Peer: ip, MsgID: id}
 	if emoji != "" {
+		// Telegram Desktop also adds the reaction to the recent list.
 		req.SetReaction([]tg.ReactionClass{&tg.ReactionEmoji{Emoticon: emoji}})
+		req.AddToRecent = true
 	}
 	r, err := c.api.MessagesSendReaction(ctx, req)
 	if err != nil {
