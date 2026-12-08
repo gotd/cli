@@ -24,10 +24,10 @@ func TestParseServerKey(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, block := range []*pem.Block{
-		{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(priv)},
-		{Type: "PRIVATE KEY", Bytes: pkcs8},
-		{Type: "RSA PUBLIC KEY", Bytes: x509.MarshalPKCS1PublicKey(&priv.PublicKey)},
-		{Type: "PUBLIC KEY", Bytes: pkix},
+		{Type: pemRSAPrivate, Bytes: x509.MarshalPKCS1PrivateKey(priv)},
+		{Type: pemPrivate, Bytes: pkcs8},
+		{Type: pemRSAPublic, Bytes: x509.MarshalPKCS1PublicKey(&priv.PublicKey)},
+		{Type: pemPublic, Bytes: pkix},
 	} {
 		t.Run(block.Type, func(t *testing.T) {
 			got, err := parseServerKey(pem.EncodeToMemory(block))
@@ -45,7 +45,7 @@ func TestApplyServer(t *testing.T) {
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "key.pem")
 	require.NoError(t, os.WriteFile(path, pem.EncodeToMemory(&pem.Block{
-		Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(priv),
+		Type: pemRSAPrivate, Bytes: x509.MarshalPKCS1PrivateKey(priv),
 	}), 0o600))
 
 	var opts telegram.Options

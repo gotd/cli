@@ -15,6 +15,14 @@ import (
 	"github.com/gotd/td/tg"
 )
 
+// PEM block types of the keys parseServerKey accepts.
+const (
+	pemRSAPublic  = "RSA PUBLIC KEY"
+	pemPublic     = "PUBLIC KEY"
+	pemRSAPrivate = "RSA PRIVATE KEY"
+	pemPrivate    = "PRIVATE KEY"
+)
+
 // parseServerKey reads the RSA key of a custom server from PEM: a public key
 // (PKCS#1 or PKIX), or a private key whose public part is used.
 func parseServerKey(data []byte) (*rsa.PublicKey, error) {
@@ -25,9 +33,9 @@ func parseServerKey(data []byte) (*rsa.PublicKey, error) {
 			return nil, errors.New("no RSA key in PEM")
 		}
 		switch block.Type {
-		case "RSA PUBLIC KEY":
+		case pemRSAPublic:
 			return x509.ParsePKCS1PublicKey(block.Bytes)
-		case "PUBLIC KEY":
+		case pemPublic:
 			k, err := x509.ParsePKIXPublicKey(block.Bytes)
 			if err != nil {
 				return nil, errors.Wrap(err, "parse public key")
@@ -37,13 +45,13 @@ func parseServerKey(data []byte) (*rsa.PublicKey, error) {
 				return nil, errors.New("not an RSA public key")
 			}
 			return pub, nil
-		case "RSA PRIVATE KEY":
+		case pemRSAPrivate:
 			k, err := x509.ParsePKCS1PrivateKey(block.Bytes)
 			if err != nil {
 				return nil, errors.Wrap(err, "parse private key")
 			}
 			return &k.PublicKey, nil
-		case "PRIVATE KEY":
+		case pemPrivate:
 			k, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 			if err != nil {
 				return nil, errors.Wrap(err, "parse private key")
