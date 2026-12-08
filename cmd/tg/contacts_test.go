@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/gotd/td/tg"
+
+	"github.com/gotd/cli/internal/peercache"
 )
 
 func TestUsersToPeerList(t *testing.T) {
@@ -51,5 +54,23 @@ func TestReadContactsFileEmpty(t *testing.T) {
 	}
 	if _, err := readContactsFile(path); err == nil {
 		t.Error("expected error for file with no contacts")
+	}
+}
+
+func TestRememberStoresContacts(t *testing.T) {
+	dir := t.TempDir()
+	a := &app{configPath: filepath.Join(dir, "tg.yaml"), active: &accountState{label: "test"}}
+	api, _ := newTestAPI(t)
+	users := []tg.UserClass{&tg.User{ID: 7, AccessHash: 42, FirstName: "Alice"}}
+	if err := a.remember(context.Background(), api, users, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := peercache.Open(a.active.acc.peerCachePath(dir, "test", authUser.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kind, ok := store.Kind(7); !ok || kind != peercache.KindUser {
+		t.Errorf("Kind(7) = %q, %v; want user", kind, ok)
 	}
 }
