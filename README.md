@@ -81,6 +81,17 @@ $ tg chats list --output json | jq '.data.chats[].peer.username'
 $ tg history @durov --limit 20 -o json
 ```
 
+### Discover Telegram RPC methods
+
+Run `tg rpc list` to see the Telegram methods compiled into your copy of `tg`.
+Use `tg rpc describe messages.getHistory -o json` to inspect its constructor ID,
+API layer and request fields, including optional fields and their Go binding types.
+Both commands work offline before login. Updating the gotd/td dependency and
+rebuilding the binary picks up its new methods automatically.
+
+The catalog includes methods that change Telegram state. Listing or describing a method
+only reads local metadata. Use the existing CLI commands to perform account operations.
+
 ### Agent skill
 
 This repo ships an installable [Claude Code](https://claude.com/claude-code) skill
