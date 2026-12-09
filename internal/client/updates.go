@@ -53,6 +53,11 @@ func (s *State) applyUpdate(u tg.UpdateClass, now time.Time) Changes {
 		return s.pinMessages(PeerIDOf(u.Peer), u.Messages, u.Pinned)
 	case *tg.UpdatePinnedChannelMessages:
 		return s.pinMessages(Channel(u.ChannelID), u.Messages, u.Pinned)
+	case *tg.UpdateMessageReactions:
+		if u.TopMsgID != 0 {
+			return Changes{}
+		}
+		return s.messageReactions(PeerIDOf(u.Peer), u.MsgID, u.Reactions)
 	case *tg.UpdateDialogFilter, *tg.UpdateDialogFilters, *tg.UpdateDialogFilterOrder:
 		return Changes{RefetchFolders: true}
 	case *tg.UpdateChannelTooLong:
@@ -114,12 +119,7 @@ func (s *State) applyDialogUpdate(u tg.UpdateClass) Changes {
 		}
 		return Changes{Dialogs: true}
 	case *tg.UpdateFolderPeers:
-		for _, fp := range u.FolderPeers {
-			if ds, ok := s.dialogs[PeerIDOf(fp.Peer)]; ok {
-				ds.FolderID = fp.FolderID
-			}
-		}
-		return Changes{Dialogs: true}
+		return s.folderPeers(u.FolderPeers)
 	default:
 		return Changes{}
 	}
@@ -179,20 +179,7 @@ func (s *State) editMessage(m tg.MessageClass) Changes {
 	if !ok {
 		return Changes{}
 	}
-	var c Changes
-	if ds, ok := s.dialogs[msg.Peer]; ok && ds.top != nil && ds.top.ID == msg.ID {
-		top := msg
-		ds.top = &top
-		c.Dialogs = true
-	}
-	if h, ok := s.histories[msg.Peer]; ok {
-		i, found := slices.BinarySearchFunc(h.Messages, msg.ID, func(m Message, id int) int { return m.ID - id })
-		if found {
-			h.Messages[i] = msg
-			c.history(msg.Peer)
-		}
-	}
-	return c
+	return s.updateMessage(msg.Peer, msg.ID, func(m *Message) { *m = msg })
 }
 
 // deleteIndexed removes messages of private chats and basic groups by id.
@@ -224,6 +211,7 @@ func (s *State) deleteMessages(peer PeerID, ids []int) Changes {
 			c.history(peer)
 		}
 	}
+	c.Merge(s.unpinDeleted(peer, ids))
 	ds, ok := s.dialogs[peer]
 	if !ok {
 		return c
@@ -386,14 +374,14 @@ func (s *State) pinnedDialogs(u *tg.UpdatePinnedDialogs) Changes {
 	return c
 }
 
-func (s *State) pinMessages(peer PeerID, ids []int, pinned bool) Changes {
-	var c Changes
-	if h, ok := s.histories[peer]; ok {
-		for i := range h.Messages {
-			if slices.Contains(ids, h.Messages[i].ID) {
-				h.Messages[i].Pinned = pinned
-				c.history(peer)
-			}
+// folderPeers moves dialogs between the main list and the archive.
+func (s *State) folderPeers(peers []tg.FolderPeer) Changes {
+	c := Changes{Dialogs: true, Folders: true}
+	for _, fp := range peers {
+		if ds, ok := s.dialogs[PeerIDOf(fp.Peer)]; ok {
+			ds.FolderID = fp.FolderID
+		} else {
+			c.refresh(PeerIDOf(fp.Peer))
 		}
 	}
 	return c

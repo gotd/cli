@@ -142,6 +142,7 @@ func messageFrom(m tg.MessageClass, n names) (Message, bool) {
 		if m.Media != nil {
 			msg.Media = mediaSummary(m.Media)
 		}
+		msg.Reactions = reactionsOf(m.Reactions)
 		return msg, true
 	case *tg.MessageService:
 		msg := Message{

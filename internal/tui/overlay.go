@@ -46,53 +46,70 @@ func (h *helpOverlay) view(m *Model) string {
 	return m.th.Overlay.Render(b.String())
 }
 
-// confirmOverlay asks before deleting a message.
-type confirmOverlay struct {
-	msg  client.Message
-	peer client.PeerID
+// choice is an answer of a choiceOverlay.
+type choice struct {
+	key, label string
+	action     func(m *Model) tea.Cmd
 }
 
-// canRevoke: in private chats and basic groups a message may be deleted
-// for everyone or only for us; in channels and supergroups only for
-// everyone.
-func (c *confirmOverlay) canRevoke(m *Model) bool {
-	return c.peer.Kind != client.KindChannel && c.peer != m.st.Self()
+// choiceOverlay asks a question about a message: delete, pin.
+type choiceOverlay struct {
+	title   string
+	msg     client.Message
+	choices []choice
 }
 
-func (c *confirmOverlay) update(m *Model, msg tea.Msg) tea.Cmd {
+func (c *choiceOverlay) update(m *Model, msg tea.Msg) tea.Cmd {
 	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return nil
 	}
-	del := func(revoke bool) tea.Cmd {
-		m.overlay = nil
-		peer, id := c.peer, c.msg.ID
-		return m.run(func(ctx context.Context) error {
-			return m.b.Delete(ctx, peer, []int{id}, revoke)
-		}, "deleted")
-	}
-	switch k.String() {
-	case "y", keyEnter:
-		return del(true)
-	case "m":
-		if c.canRevoke(m) {
-			return del(false)
-		}
+	s := k.String()
+	switch s {
 	case "n", keyEsc, "q":
 		m.overlay = nil
+		return nil
+	case keyEnter:
+		s = c.choices[0].key
+	}
+	for _, ch := range c.choices {
+		if ch.key == s {
+			m.overlay = nil
+			return ch.action(m)
+		}
 	}
 	return nil
 }
 
-func (c *confirmOverlay) view(m *Model) string {
+func (c *choiceOverlay) view(m *Model) string {
 	w := overlayWidth(m) - 4
-	text := m.th.Bold.Render("Delete message?") + "\n" + truncate(m.th.Faint.Render(preview(&c.msg)), w) + "\n\n"
-	if c.canRevoke(m) {
-		text += m.th.Gutter.Render("y") + " for everyone   " + m.th.Gutter.Render("m") + " only for me   " + m.th.Gutter.Render("n") + " cancel"
-	} else {
-		text += m.th.Gutter.Render("y") + " delete   " + m.th.Gutter.Render("n") + " cancel"
+	text := m.th.Bold.Render(c.title) + "\n" + truncate(m.th.Faint.Render(preview(&c.msg)), w) + "\n\n"
+	for _, ch := range c.choices {
+		text += m.th.Gutter.Render(ch.key) + " " + ch.label + "   "
 	}
+	text += m.th.Gutter.Render("n") + " cancel"
 	return m.th.Overlay.Render(text)
+}
+
+// newDeleteOverlay asks before deleting a message. In private chats and
+// basic groups it may be deleted for everyone or only for us; in channels
+// and supergroups only for everyone.
+func newDeleteOverlay(m *Model, msg client.Message) *choiceOverlay {
+	peer := m.peer
+	del := func(revoke bool) func(m *Model) tea.Cmd {
+		return func(m *Model) tea.Cmd {
+			return m.run(func(ctx context.Context) error {
+				return m.b.Delete(ctx, peer, []int{msg.ID}, revoke)
+			}, "deleted")
+		}
+	}
+	c := &choiceOverlay{title: "Delete message?", msg: msg}
+	if peer.Kind != client.KindChannel && peer != m.st.Self() {
+		c.choices = []choice{{"y", "for everyone", del(true)}, {"m", "only for me", del(false)}}
+	} else {
+		c.choices = []choice{{"y", "delete", del(true)}}
+	}
+	return c
 }
 
 // listItem is an entry of a list overlay.
@@ -221,6 +238,18 @@ func newPalette(m *Model) *listOverlay {
 			return m.run(func(ctx context.Context) error {
 				return m.b.ReadHistory(ctx, peer, d.TopMessage)
 			}, "marked as read")
+		}},
+		{title: "Go to pinned message", hint: "P", action: func(m *Model) tea.Cmd {
+			if m.peer.IsZero() {
+				return nil
+			}
+			return m.jumpPinned()
+		}},
+		{title: "Archive or unarchive chat", hint: "A", action: func(m *Model) tea.Cmd {
+			if m.peer.IsZero() {
+				return nil
+			}
+			return m.toggleArchive(m.peer)
 		}},
 		{title: "Reload chats", action: func(m *Model) tea.Cmd {
 			m.loading = true

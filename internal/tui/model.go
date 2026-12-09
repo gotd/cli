@@ -86,7 +86,9 @@ type Model struct {
 	loadingOlder bool
 	loadingNewer bool
 	readSent     int
-	revealed     map[int]bool
+	// pinIdx is the pinned message shown in the bar, from the newest.
+	pinIdx   int
+	revealed map[int]bool
 
 	composer   textarea.Model
 	mode       composeMode

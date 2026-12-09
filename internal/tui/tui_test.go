@@ -77,6 +77,37 @@ func (f *fakeBackend) SaveDraft(_ context.Context, _ client.PeerID, text string,
 	return nil
 }
 func (f *fakeBackend) SetTyping(context.Context, client.PeerID) error { return nil }
+
+func (f *fakeBackend) LoadPinned(_ context.Context, p client.PeerID) error {
+	f.record("pinned " + p.String())
+	return nil
+}
+
+func (f *fakeBackend) Pin(_ context.Context, _ client.PeerID, id int, unpin, oneSide bool) error {
+	switch {
+	case unpin:
+		f.record("unpin")
+	case oneSide:
+		f.record("pin one side")
+	default:
+		f.record("pin")
+	}
+	return nil
+}
+
+func (f *fakeBackend) React(_ context.Context, _ client.PeerID, _ int, emoji string) error {
+	f.record("react " + emoji)
+	return nil
+}
+
+func (f *fakeBackend) Archive(_ context.Context, _ client.PeerID, archived bool) error {
+	if archived {
+		f.record("archive")
+	} else {
+		f.record("unarchive")
+	}
+	return nil
+}
 func (f *fakeBackend) Search(context.Context, client.PeerID, string) ([]client.SearchResult, error) {
 	return nil, nil
 }

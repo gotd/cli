@@ -37,6 +37,7 @@ func (m *Model) openDialog(peer client.PeerID, anchor int) tea.Cmd {
 	m.selID = 0
 	m.selBottom = 0
 	m.readSent = 0
+	m.pinIdx = 0
 	m.revealed = map[int]bool{}
 	m.loadingOlder, m.loadingNewer = false, false
 	m.mode = composeNew
@@ -50,6 +51,7 @@ func (m *Model) openDialog(peer client.PeerID, anchor int) tea.Cmd {
 	}
 	m.layoutComposer()
 	m.refreshHistory()
+	cmds = append(cmds, m.loadPinned(peer))
 	if anchor != 0 {
 		return tea.Batch(append(cmds, m.jump(anchor))...)
 	}
@@ -314,6 +316,9 @@ func (m *Model) renderBlock(i, width int) []string {
 		if msg.Text != "" {
 			body = append(body, wrap(renderText(m.th, msg.Text, msg.Entities, m.revealed[msg.ID]), inner)...)
 		}
+		if len(msg.Reactions) > 0 {
+			body = append(body, wrap(m.reactionsLine(&msg), inner)...)
+		}
 		if len(body) == 0 {
 			body = append(body, m.th.Faint.Render("(empty)"))
 		}
@@ -491,6 +496,9 @@ func (m *Model) chatHeader(width int) string {
 	title := m.th.Bold.Render(name)
 	sub := m.peerStatus(&p)
 	line := truncate(title+"  "+m.th.Faint.Render(sub), width)
+	if bar, ok := m.pinnedBar(width); ok {
+		line += "\n" + bar
+	}
 	return line + "\n" + m.th.Border.Render(strings.Repeat("─", width))
 }
 

@@ -28,6 +28,10 @@ type Backend interface {
 	SetTyping(ctx context.Context, peer client.PeerID) error
 	Search(ctx context.Context, peer client.PeerID, q string) ([]client.SearchResult, error)
 	SearchGlobal(ctx context.Context, q string) ([]client.SearchResult, error)
+	LoadPinned(ctx context.Context, peer client.PeerID) error
+	Pin(ctx context.Context, peer client.PeerID, id int, unpin, oneSide bool) error
+	React(ctx context.Context, peer client.PeerID, id int, emoji string) error
+	Archive(ctx context.Context, peer client.PeerID, archived bool) error
 }
 
 var _ Backend = (*client.Client)(nil)
