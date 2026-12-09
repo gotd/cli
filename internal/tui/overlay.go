@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -207,8 +208,37 @@ func (l *listOverlay) view(m *Model) string {
 	return m.th.Overlay.Width(w + 4).Render(b.String())
 }
 
+// newTopicPicker lists the topics of the open forum, those with the newest
+// message first, then the whole history.
+func newTopicPicker(m *Model) *listOverlay {
+	var items []listItem
+	for _, t := range m.st.Topics(m.peer) {
+		var hints []string
+		if t.Closed {
+			hints = append(hints, "closed")
+		}
+		if t.UnreadCount > 0 {
+			hints = append(hints, strconv.Itoa(t.UnreadCount)+" unread")
+		}
+		id := t.ID
+		items = append(items, listItem{title: t.Title, hint: strings.Join(hints, ", "), action: func(m *Model) tea.Cmd {
+			return m.openTopic(id)
+		}})
+	}
+	items = append(items, listItem{title: "All messages", action: func(m *Model) tea.Cmd {
+		return m.openTopic(0)
+	}})
+	return newListOverlay("Topics", items)
+}
+
 func newPalette(m *Model) *listOverlay {
 	items := []listItem{
+		{title: "Switch topic", action: func(m *Model) tea.Cmd {
+			if p, ok := m.st.Peer(m.peer); !ok || !p.Forum {
+				return nil
+			}
+			return m.loadTopics(m.peer)
+		}},
 		{title: "Search in chat", hint: "/", action: func(m *Model) tea.Cmd {
 			if m.peer.IsZero() {
 				return nil

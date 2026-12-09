@@ -133,9 +133,7 @@ func messageFrom(m tg.MessageClass, n names) (Message, bool) {
 		if m.FromID != nil {
 			msg.From = PeerIDOf(m.FromID)
 		}
-		if r, ok := m.ReplyTo.(*tg.MessageReplyHeader); ok {
-			msg.ReplyTo = r.ReplyToMsgID
-		}
+		msg.ReplyTo, msg.TopicID = replyOf(m.ReplyTo)
 		if f, ok := m.GetFwdFrom(); ok {
 			msg.FwdFrom = forwardName(f, n)
 		}
@@ -157,8 +155,10 @@ func messageFrom(m tg.MessageClass, n names) (Message, bool) {
 		if m.FromID != nil {
 			msg.From = PeerIDOf(m.FromID)
 		}
-		if r, ok := m.ReplyTo.(*tg.MessageReplyHeader); ok {
-			msg.ReplyTo = r.ReplyToMsgID
+		msg.ReplyTo, msg.TopicID = replyOf(m.ReplyTo)
+		if _, ok := m.Action.(*tg.MessageActionTopicCreate); ok {
+			// The first message of a topic is in the topic.
+			msg.TopicID = m.ID
 		}
 		actor := "Channel"
 		if !msg.From.IsZero() {
@@ -405,4 +405,21 @@ func capitalize(s string) string {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// replyOf returns the message a reply header replies to and the forum topic
+// it names. A message of a topic that replies to nothing names only the
+// topic, as the reply to the topic's first message.
+func replyOf(r tg.MessageReplyHeaderClass) (replyTo, topic int) {
+	h, ok := r.(*tg.MessageReplyHeader)
+	if !ok {
+		return 0, 0
+	}
+	if !h.ForumTopic {
+		return h.ReplyToMsgID, 0
+	}
+	if h.ReplyToTopID != 0 {
+		return h.ReplyToMsgID, h.ReplyToTopID
+	}
+	return 0, h.ReplyToMsgID
 }

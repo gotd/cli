@@ -65,6 +65,12 @@ func (s *State) updateMessage(peer PeerID, id int, f func(m *Message)) Changes {
 			c.history(peer)
 		}
 	}
+	s.eachThread(peer, func(h *History) {
+		if i, found := findMessage(h.Messages, id); found {
+			f(&h.Messages[i])
+			c.history(peer)
+		}
+	})
 	if p, ok := s.pins[peer]; ok {
 		if i, found := findMessage(p.messages, id); found {
 			f(&p.messages[i])

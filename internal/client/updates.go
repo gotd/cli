@@ -43,6 +43,10 @@ func (s *State) applyUpdate(u tg.UpdateClass, now time.Time) Changes {
 		return s.readOutbox(PeerIDOf(u.Peer), u.MaxID)
 	case *tg.UpdateReadChannelOutbox:
 		return s.readOutbox(Channel(u.ChannelID), u.MaxID)
+	case *tg.UpdateReadChannelDiscussionInbox:
+		return s.readTopic(Channel(u.ChannelID), u.TopMsgID, u.ReadMaxID)
+	case *tg.UpdateReadChannelDiscussionOutbox:
+		return s.readTopicOutbox(Channel(u.ChannelID), u.TopMsgID, u.ReadMaxID)
 	case *tg.UpdateUserTyping:
 		return s.setTyping(User(u.UserID), User(u.UserID), u.Action, now)
 	case *tg.UpdateChatUserTyping:
@@ -67,6 +71,7 @@ func (s *State) applyUpdate(u tg.UpdateClass, now time.Time) Changes {
 			h.AtEnd = false
 			c.history(Channel(u.ChannelID))
 		}
+		s.eachThread(Channel(u.ChannelID), func(h *History) { h.AtEnd = false })
 		return c
 	case *tg.UpdateChannel:
 		// Rights, title or membership changed: the entity came along. A
@@ -176,6 +181,9 @@ func (s *State) newMessage(m tg.MessageClass) Changes {
 		h.Messages = mergeMessages(h.Messages, []Message{msg})
 		c.history(msg.Peer)
 	}
+	if p, ok := s.peers[msg.Peer]; ok && p.Forum {
+		s.addToTopic(msg, &c)
+	}
 	return c
 }
 
@@ -216,6 +224,13 @@ func (s *State) deleteMessages(peer PeerID, ids []int) Changes {
 			c.history(peer)
 		}
 	}
+	s.eachThread(peer, func(h *History) {
+		n := len(h.Messages)
+		h.Messages = slices.DeleteFunc(h.Messages, func(m Message) bool { return slices.Contains(ids, m.ID) })
+		if len(h.Messages) != n {
+			c.history(peer)
+		}
+	})
 	c.Merge(s.unpinDeleted(peer, ids))
 	ds, ok := s.dialogs[peer]
 	if !ok {

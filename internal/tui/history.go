@@ -33,6 +33,7 @@ func (m *Model) openDialog(peer client.PeerID, anchor int) tea.Cmd {
 		return tea.Batch(cmds...)
 	}
 	m.peer = peer
+	m.topic = 0
 	m.follow = true
 	m.selID = 0
 	m.selBottom = 0
@@ -56,7 +57,11 @@ func (m *Model) openDialog(peer client.PeerID, anchor int) tea.Cmd {
 	if anchor != 0 {
 		return tea.Batch(append(cmds, m.jump(anchor))...)
 	}
-	h := m.st.History(peer)
+	if p, ok := m.st.Peer(peer); ok && p.Forum {
+		// A forum opens on its topics.
+		cmds = append(cmds, m.loadTopics(peer))
+	}
+	h := m.st.Thread(peer, m.topic)
 	if len(h.Messages) == 0 || !h.AtEnd {
 		m.loadingNewer = true
 		cmds = append(cmds, m.load(peer, client.Around, 0, 0))
@@ -75,6 +80,57 @@ func (m *Model) jump(id int) tea.Cmd {
 	m.follow = false
 	m.loadingNewer, m.loadingOlder = true, true
 	return m.load(m.peer, client.Around, id, id)
+}
+
+// openTopic opens a topic of the open forum, or the whole dialog for 0.
+func (m *Model) openTopic(topic int) tea.Cmd {
+	if m.topic == topic {
+		return nil
+	}
+	m.topic = topic
+	m.follow = true
+	m.selID = 0
+	m.selBottom = 0
+	m.readSent = 0
+	m.revealed = map[int]bool{}
+	m.loadingOlder, m.loadingNewer = false, false
+	m.refreshHistory()
+	var cmds []tea.Cmd
+	h := m.st.Thread(m.peer, topic)
+	if len(h.Messages) == 0 || !h.AtEnd {
+		m.loadingNewer = true
+		cmds = append(cmds, m.load(m.peer, client.Around, 0, 0))
+	}
+	return tea.Batch(append(cmds, m.afterHistory(), m.setFocus(focusComposer))...)
+}
+
+// loadTopics loads the topics of a forum to pick one.
+func (m *Model) loadTopics(peer client.PeerID) tea.Cmd {
+	ctx := m.ctx
+	return func() tea.Msg {
+		return topicsMsg{peer: peer, err: m.b.LoadTopics(ctx, peer)}
+	}
+}
+
+func (m *Model) onTopics(msg topicsMsg) {
+	if msg.err != nil {
+		m.setStatus("topics: "+msg.err.Error(), true)
+		return
+	}
+	if msg.peer == m.peer && m.overlay == nil {
+		m.overlay = newTopicPicker(m)
+	}
+}
+
+// topicTitle is the title of the open topic, empty when none is open.
+func (m *Model) topicTitle() string {
+	if m.topic == 0 {
+		return ""
+	}
+	if t, ok := m.st.Topic(m.peer, m.topic); ok {
+		return t.Title
+	}
+	return "Topic"
 }
 
 func (m *Model) saveDraft() tea.Cmd {
@@ -100,10 +156,15 @@ func (m *Model) replyTo() int {
 }
 
 func (m *Model) load(peer client.PeerID, mode client.HistoryMode, anchor, jump int) tea.Cmd {
-	ctx := m.ctx
+	ctx, topic := m.ctx, m.topic
 	return func() tea.Msg {
-		err := m.b.LoadHistory(ctx, peer, mode, anchor)
-		return loadedMsg{peer: peer, mode: mode, jump: jump, err: err}
+		var err error
+		if topic == 0 {
+			err = m.b.LoadHistory(ctx, peer, mode, anchor)
+		} else {
+			err = m.b.LoadThread(ctx, peer, topic, mode, anchor)
+		}
+		return loadedMsg{peer: peer, topic: topic, mode: mode, jump: jump, err: err}
 	}
 }
 
@@ -121,7 +182,7 @@ func (m *Model) onLoaded(msg loadedMsg) tea.Cmd {
 		m.setStatus("history: "+msg.err.Error(), true)
 		return nil
 	}
-	if msg.peer != m.peer {
+	if msg.peer != m.peer || msg.topic != m.topic {
 		return nil
 	}
 	m.refreshHistory()
@@ -154,7 +215,7 @@ func (m *Model) selectMessage(id int) {
 }
 
 func (m *Model) refreshHistory() {
-	m.hist = m.st.History(m.peer)
+	m.hist = m.st.Thread(m.peer, m.topic)
 	if len(m.hist.Messages) == 0 {
 		m.selID = 0
 		return
@@ -210,7 +271,10 @@ func (m *Model) afterHistory() tea.Cmd {
 			cmds = append(cmds, m.load(m.peer, client.Newer, 0, 0))
 		}
 		// The newest message is visible: read up to it.
-		if m.hist.AtEnd && last == n-1 {
+		if m.hist.AtEnd && last == n-1 && m.topic != 0 {
+			cmds = append(cmds, m.readTopic(m.hist.Messages[n-1].ID))
+		}
+		if m.hist.AtEnd && last == n-1 && m.topic == 0 {
 			if d, ok := m.st.Dialog(m.peer); ok && (d.Unread() || d.ReadInboxMaxID < m.hist.Messages[n-1].ID) {
 				maxID := m.hist.Messages[n-1].ID
 				if maxID > m.readSent && (d.UnreadCount > 0 || d.UnreadMark) {
@@ -224,6 +288,19 @@ func (m *Model) afterHistory() tea.Cmd {
 		}
 	}
 	return tea.Batch(cmds...)
+}
+
+// readTopic reads the open topic up to maxID when it has unread messages.
+func (m *Model) readTopic(maxID int) tea.Cmd {
+	t, ok := m.st.Topic(m.peer, m.topic)
+	if !ok || maxID <= m.readSent || (t.UnreadCount == 0 && t.ReadInboxMaxID >= maxID) {
+		return nil
+	}
+	m.readSent = maxID
+	peer, topic := m.peer, m.topic
+	return m.run(func(ctx context.Context) error {
+		return m.b.ReadTopic(ctx, peer, topic, maxID)
+	}, "")
 }
 
 func (m *Model) moveSelection(delta int) tea.Cmd {
@@ -385,6 +462,9 @@ func (m *Model) ticks(msg *client.Message) string {
 	if ok && msg.ID <= d.ReadOutboxMaxID {
 		return m.th.Gutter.Render("✓✓")
 	}
+	if t, ok := m.st.Topic(m.peer, msg.TopicKey()); ok && msg.ID <= t.ReadOutboxMaxID {
+		return m.th.Gutter.Render("✓✓")
+	}
 	return m.th.Faint.Render("✓")
 }
 
@@ -496,6 +576,9 @@ func (m *Model) chatHeader(width int) string {
 		name = savedMessages
 	}
 	title := m.th.Bold.Render(name)
+	if t := m.topicTitle(); t != "" {
+		title += m.th.Faint.Render(" › ") + m.th.Bold.Render(t)
+	}
 	sub := m.peerStatus(&p)
 	line := truncate(title+"  "+m.th.Faint.Render(sub), width)
 	if bar, ok := m.pinnedBar(width); ok {

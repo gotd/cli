@@ -397,6 +397,10 @@ func (m *Model) submit() tea.Cmd {
 	if mode == composeReply {
 		reply = target.ID
 	}
+	if reply == 0 && m.topic > client.GeneralTopic {
+		// A message of a topic replies to the topic's first message.
+		reply = m.topic
+	}
 	return tea.Batch(m.run(func(ctx context.Context) error {
 		return m.b.Send(ctx, peer, text, reply)
 	}, ""), m.toBottom())

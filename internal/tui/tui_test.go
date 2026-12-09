@@ -30,6 +30,9 @@ type fakeBackend struct {
 	// botInfo is served by LoadBotInfo; answer by PressButton.
 	botInfo client.BotInfo
 	answer  client.CallbackAnswer
+	// topics is served by LoadTopics; thread by LoadThread.
+	topics *tg.MessagesForumTopics
+	thread []tg.MessageClass
 }
 
 func (f *fakeBackend) record(s string) {
@@ -48,8 +51,30 @@ func (f *fakeBackend) LoadHistory(_ context.Context, p client.PeerID, mode clien
 	return nil
 }
 
+func (f *fakeBackend) LoadThread(_ context.Context, p client.PeerID, topic int, mode client.HistoryMode, _ int) error {
+	f.record(fmt.Sprintf("thread %s %d", p, topic))
+	f.st.ApplyTopicHistory(p, topic, f.thread, nil, nil, mode, true, true)
+	return nil
+}
+
+func (f *fakeBackend) LoadTopics(_ context.Context, p client.PeerID) error {
+	f.record("topics " + p.String())
+	if f.topics != nil {
+		f.st.ApplyTopics(p, f.topics)
+	}
+	return nil
+}
+
+func (f *fakeBackend) ReadTopic(_ context.Context, _ client.PeerID, topic, maxID int) error {
+	f.record(fmt.Sprintf("read topic %d %d", topic, maxID))
+	return nil
+}
+
 func (f *fakeBackend) Send(_ context.Context, p client.PeerID, text string, reply int) error {
 	f.record("send " + text)
+	if reply != 0 {
+		f.record(fmt.Sprintf("reply %d", reply))
+	}
 	return nil
 }
 
@@ -192,7 +217,7 @@ func runCmd(m *Model, cmd tea.Cmd) {
 		for _, c := range msg {
 			runCmd(m, c)
 		}
-	case errMsg, doneMsg, loadedMsg, searchMsg, dialogsLoadedMsg, callbackMsg:
+	case errMsg, doneMsg, loadedMsg, searchMsg, dialogsLoadedMsg, callbackMsg, topicsMsg:
 		_, next := m.Update(msg)
 		runCmd(m, next)
 	default:

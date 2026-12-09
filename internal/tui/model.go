@@ -78,7 +78,9 @@ type Model struct {
 	loading   bool
 
 	peer client.PeerID
-	hist client.History
+	// topic is the open topic of a forum, 0 for the whole dialog.
+	topic int
+	hist  client.History
 	// selID is the selected message; selBottom is the distance from the
 	// bottom of the history pane to the bottom of the selected message.
 	selID     int
@@ -150,14 +152,19 @@ type (
 	errMsg     struct{ err error }
 	doneMsg    struct{ status string }
 	loadedMsg  struct {
-		peer client.PeerID
-		mode client.HistoryMode
+		peer  client.PeerID
+		topic int
+		mode  client.HistoryMode
 		// jump selects this message after loading.
 		jump int
 		err  error
 	}
 	dialogsLoadedMsg struct{ err error }
-	searchMsg        struct {
+	topicsMsg        struct {
+		peer client.PeerID
+		err  error
+	}
+	searchMsg struct {
 		results []client.SearchResult
 		err     error
 		global  bool
@@ -238,6 +245,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case loadedMsg:
 		cmd := m.onLoaded(msg)
 		return m, cmd
+	case topicsMsg:
+		m.onTopics(msg)
+		return m, nil
 	case callbackMsg:
 		cmd := m.onCallback(msg)
 		return m, cmd

@@ -19,6 +19,9 @@ type Backend interface {
 	LoadDialogs(ctx context.Context, pause time.Duration) error
 	LoadFolders(ctx context.Context) error
 	LoadHistory(ctx context.Context, peer client.PeerID, mode client.HistoryMode, anchor int) error
+	LoadThread(ctx context.Context, peer client.PeerID, topic int, mode client.HistoryMode, anchor int) error
+	LoadTopics(ctx context.Context, peer client.PeerID) error
+	ReadTopic(ctx context.Context, peer client.PeerID, topic, maxID int) error
 	Send(ctx context.Context, peer client.PeerID, text string, replyTo int) error
 	Edit(ctx context.Context, peer client.PeerID, id int, text string) error
 	Delete(ctx context.Context, peer client.PeerID, ids []int, revoke bool) error

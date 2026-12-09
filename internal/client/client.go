@@ -17,7 +17,9 @@ import (
 const (
 	dialogsPage = 100
 	historyPage = 50
-	searchPage  = 50
+	// topicsPage: topics of a forum loaded at once.
+	topicsPage = 100
+	searchPage = 50
 )
 
 // Client fills a State with RPC results and updates, and tells the UI what
@@ -266,37 +268,55 @@ func (c *Client) LoadFolders(ctx context.Context) error {
 	return nil
 }
 
-// LoadHistory loads a page of history: before the loaded range (Older),
-// after it (Newer), or around anchor (Around; 0 for the end).
+// LoadHistory loads a page of a dialog's history.
 func (c *Client) LoadHistory(ctx context.Context, peer PeerID, mode HistoryMode, anchor int) error {
+	return c.LoadThread(ctx, peer, 0, mode, anchor)
+}
+
+// LoadThread loads a page of the history of a forum topic, or of the whole
+// dialog for topic 0: older or newer than the loaded range, or around
+// anchor (the newest messages for 0).
+func (c *Client) LoadThread(ctx context.Context, peer PeerID, topic int, mode HistoryMode, anchor int) error {
 	ip, err := c.input(peer)
 	if err != nil {
 		return err
 	}
-	req := &tg.MessagesGetHistoryRequest{Peer: ip, Limit: historyPage}
-	h := c.state.History(peer)
+	var offsetID, addOffset int
+	h := c.state.Thread(peer, topic)
 	switch mode {
 	case Older:
 		if len(h.Messages) == 0 {
-			return c.LoadHistory(ctx, peer, Around, 0)
+			return c.LoadThread(ctx, peer, topic, Around, 0)
 		}
-		req.OffsetID = h.Messages[0].ID
+		offsetID = h.Messages[0].ID
 	case Newer:
 		if len(h.Messages) == 0 {
-			return c.LoadHistory(ctx, peer, Around, 0)
+			return c.LoadThread(ctx, peer, topic, Around, 0)
 		}
 		// The page after the newest loaded message.
-		req.OffsetID = h.Messages[len(h.Messages)-1].ID + 1
-		req.AddOffset = -historyPage
+		offsetID = h.Messages[len(h.Messages)-1].ID + 1
+		addOffset = -historyPage
 	case Around:
 		if anchor != 0 {
-			req.OffsetID = anchor
-			req.AddOffset = -historyPage / 2
+			offsetID = anchor
+			addOffset = -historyPage / 2
 		}
 	}
-	r, err := c.api.MessagesGetHistory(ctx, req)
-	if err != nil {
-		return errors.Wrap(err, "messages.getHistory")
+	var r tg.MessagesMessagesClass
+	if topic == 0 {
+		r, err = c.api.MessagesGetHistory(ctx, &tg.MessagesGetHistoryRequest{
+			Peer: ip, OffsetID: offsetID, AddOffset: addOffset, Limit: historyPage,
+		})
+		if err != nil {
+			return errors.Wrap(err, "messages.getHistory")
+		}
+	} else {
+		r, err = c.api.MessagesGetReplies(ctx, &tg.MessagesGetRepliesRequest{
+			Peer: ip, MsgID: topic, OffsetID: offsetID, AddOffset: addOffset, Limit: historyPage,
+		})
+		if err != nil {
+			return errors.Wrap(err, "messages.getReplies")
+		}
 	}
 	m, ok := r.AsModified()
 	if !ok {
@@ -326,7 +346,43 @@ func (c *Client) LoadHistory(ctx context.Context, peer PeerID, mode HistoryMode,
 			atStart = older < historyPage/2
 		}
 	}
-	c.publish(c.state.ApplyHistory(peer, msgs, m.GetUsers(), m.GetChats(), mode, atStart, atEnd))
+	if topic == 0 {
+		c.publish(c.state.ApplyHistory(peer, msgs, m.GetUsers(), m.GetChats(), mode, atStart, atEnd))
+	} else {
+		c.publish(c.state.ApplyTopicHistory(peer, topic, msgs, m.GetUsers(), m.GetChats(), mode, atStart, atEnd))
+	}
+	return nil
+}
+
+// LoadTopics loads the topics of a forum.
+func (c *Client) LoadTopics(ctx context.Context, peer PeerID) error {
+	ip, err := c.input(peer)
+	if err != nil {
+		return err
+	}
+	res, err := c.api.MessagesGetForumTopics(ctx, &tg.MessagesGetForumTopicsRequest{Peer: ip, Limit: topicsPage})
+	if err != nil {
+		return errors.Wrap(err, "messages.getForumTopics")
+	}
+	c.publish(c.state.ApplyTopics(peer, res))
+	return nil
+}
+
+// ReadTopic marks a forum topic read up to maxID.
+func (c *Client) ReadTopic(ctx context.Context, peer PeerID, topic, maxID int) error {
+	ip, err := c.input(peer)
+	if err != nil {
+		return err
+	}
+	if _, err := c.api.MessagesReadDiscussion(ctx, &tg.MessagesReadDiscussionRequest{
+		Peer: ip, MsgID: topic, ReadMaxID: maxID,
+	}); err != nil {
+		return errors.Wrap(err, "messages.readDiscussion")
+	}
+	c.state.mu.Lock()
+	ch := c.state.readTopic(peer, topic, maxID)
+	c.state.mu.Unlock()
+	c.publish(ch)
 	return nil
 }
 

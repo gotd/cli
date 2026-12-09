@@ -133,6 +133,10 @@ type State struct {
 	peers     map[PeerID]*Peer
 	dialogs   map[PeerID]*dialogState
 	histories map[PeerID]*History
+	// threads are the loaded histories of forum topics.
+	threads map[threadKey]*History
+	// topics are the loaded topics of forums.
+	topics map[PeerID][]Topic
 	// index maps ids of messages of private chats and basic groups, which
 	// share one sequence per account, to their dialog: updateDeleteMessages
 	// has no peer (tdesktop Data::Session::processMessagesDeleted).
@@ -155,6 +159,8 @@ func NewState() *State {
 		peers:     map[PeerID]*Peer{},
 		dialogs:   map[PeerID]*dialogState{},
 		histories: map[PeerID]*History{},
+		threads:   map[threadKey]*History{},
+		topics:    map[PeerID][]Topic{},
 		index:     map[int]PeerID{},
 		typing:    map[PeerID][]Typing{},
 		pins:      map[PeerID]*pinsState{},
@@ -460,15 +466,7 @@ func (s *State) History(peer PeerID) History {
 func (s *State) Message(peer PeerID, id int) (Message, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h, ok := s.histories[peer]
-	if !ok {
-		return Message{}, false
-	}
-	i, found := slices.BinarySearchFunc(h.Messages, id, func(m Message, id int) int { return m.ID - id })
-	if !found {
-		return Message{}, false
-	}
-	return h.Messages[i], true
+	return s.message(peer, id)
 }
 
 // Dialog returns a dialog.
