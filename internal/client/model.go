@@ -149,6 +149,8 @@ type Message struct {
 	FwdFrom string
 	// Media is a short description of the attached media, empty if none.
 	Media string
+	// Poll is the poll of the message, nil for none.
+	Poll *Poll
 	// Service is the text of a service message (joined, pinned, …); for
 	// those Text is empty.
 	Service string

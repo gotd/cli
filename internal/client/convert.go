@@ -143,6 +143,9 @@ func messageFrom(m tg.MessageClass, n names) (Message, bool) {
 		if m.Media != nil {
 			msg.Media = mediaSummary(m.Media)
 		}
+		if p, ok := m.Media.(*tg.MessageMediaPoll); ok {
+			msg.Poll = pollOf(p)
+		}
 		msg.Reactions = reactionsOf(m.Reactions)
 		msg.Buttons, msg.Keyboard = markupOf(m.ReplyMarkup)
 		return msg, true
