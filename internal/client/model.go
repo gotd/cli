@@ -139,9 +139,12 @@ type Message struct {
 	Entities  []tg.MessageEntityClass
 	// ReplyTo is the id of the message this one replies to, 0 if none.
 	ReplyTo int
-	// TopicID is the forum topic of the message: the id of the topic's
-	// first message, 0 for General or outside a forum.
+	// TopicID is the thread of a channel message: the forum topic, the id
+	// of the topic's first message (0 for General), or outside a forum the
+	// first message of the reply thread (0 for none).
 	TopicID int
+	// Comments is the comment thread of a channel post, nil for none.
+	Comments *Comments
 	// FwdFrom is the name of the original author of a forwarded message.
 	FwdFrom string
 	// Media is a short description of the attached media, empty if none.
@@ -169,6 +172,19 @@ type Reaction struct {
 	// Chosen: one of ours.
 	Chosen bool
 }
+
+// Comments is the comment thread of a channel post, in the channel's
+// discussion group.
+type Comments struct {
+	Group PeerID
+	Count int
+	// MaxID is the newest comment, ReadMaxID the newest one we read.
+	MaxID     int
+	ReadMaxID int
+}
+
+// Unread reports whether the thread has comments we have not read.
+func (c *Comments) Unread() bool { return c.MaxID > c.ReadMaxID }
 
 // GeneralTopic is the id of a forum's General topic, which holds the
 // messages of no other topic.

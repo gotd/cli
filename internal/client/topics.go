@@ -1,7 +1,10 @@
 package client
 
 import (
+	"context"
 	"slices"
+
+	"github.com/go-faster/errors"
 
 	"github.com/gotd/td/tg"
 )
@@ -216,4 +219,32 @@ func (s *State) readTopic(peer PeerID, topic, maxID int) Changes {
 		}
 	}
 	return c
+}
+
+// OpenComments returns the comment thread of a channel post: the discussion
+// group and the post's copy there, whose replies are the comments. Load
+// it with LoadThread.
+func (c *Client) OpenComments(ctx context.Context, peer PeerID, id int) (group PeerID, root int, err error) {
+	ip, err := c.input(peer)
+	if err != nil {
+		return PeerID{}, 0, err
+	}
+	res, err := c.api.MessagesGetDiscussionMessage(ctx, &tg.MessagesGetDiscussionMessageRequest{Peer: ip, MsgID: id})
+	if err != nil {
+		return PeerID{}, 0, errors.Wrap(err, "messages.getDiscussionMessage")
+	}
+	c.state.ApplyEntities(res.Users, res.Chats)
+	for _, m := range res.Messages {
+		if msg, ok := c.state.Convert(m); ok && msg.Peer.Kind == KindChannel {
+			return msg.Peer, msg.ID, nil
+		}
+	}
+	return PeerID{}, 0, errors.New("no discussion message")
+}
+
+// Convert converts a message with the known peers.
+func (s *State) Convert(m tg.MessageClass) (Message, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.convert(m)
 }

@@ -78,9 +78,11 @@ type Model struct {
 	loading   bool
 
 	peer client.PeerID
-	// topic is the open topic of a forum, 0 for the whole dialog.
-	topic int
-	hist  client.History
+	// topic is the open thread: a forum topic, or the comments of a post
+	// (threadTitle set); 0 for the whole dialog.
+	topic       int
+	threadTitle string
+	hist        client.History
 	// selID is the selected message; selBottom is the distance from the
 	// bottom of the history pane to the bottom of the selected message.
 	selID     int
@@ -163,6 +165,11 @@ type (
 	topicsMsg        struct {
 		peer client.PeerID
 		err  error
+	}
+	commentsMsg struct {
+		group client.PeerID
+		root  int
+		err   error
 	}
 	searchMsg struct {
 		results []client.SearchResult
@@ -248,6 +255,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case topicsMsg:
 		m.onTopics(msg)
 		return m, nil
+	case commentsMsg:
+		cmd := m.onComments(msg)
+		return m, cmd
 	case callbackMsg:
 		cmd := m.onCallback(msg)
 		return m, cmd

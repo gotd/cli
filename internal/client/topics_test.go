@@ -105,3 +105,33 @@ func topicTitles(topics []Topic) []string {
 	}
 	return out
 }
+
+func TestReplyThreadsOutsideForum(t *testing.T) {
+	s := newTestState()
+	group := Channel(chanID)
+	reply := func(id, to, top int) *tg.Message {
+		r := &tg.MessageReplyHeader{ReplyToMsgID: to, ReplyToTopID: top}
+		r.SetFlags()
+		return withFlags(&tg.Message{ID: id, PeerID: &tg.PeerChannel{ChannelID: chanID}, ReplyTo: r, Date: int(t0.Unix())})
+	}
+
+	m, _ := s.convert(reply(5, 3, 0))
+	require.Equal(t, 3, m.ReplyTo)
+	require.Equal(t, 3, m.TopicID, "a reply starts the thread of its message")
+	m, _ = s.convert(reply(6, 5, 3))
+	require.Equal(t, 5, m.ReplyTo)
+	require.Equal(t, 3, m.TopicID)
+
+	dm, _ := s.convert(withFlags(&tg.Message{ID: 7, PeerID: &tg.PeerUser{UserID: aliceID}, ReplyTo: reply(0, 2, 0).ReplyTo}))
+	require.Zero(t, dm.TopicID, "private chats have no threads")
+
+	s.ApplyTopicHistory(group, 3, []tg.MessageClass{reply(5, 3, 0)}, nil, nil, Around, true, true)
+	s.ApplyUpdates([]tg.UpdateClass{&tg.UpdateNewChannelMessage{Message: reply(6, 5, 3)}}, nil, nil, t0)
+	require.Len(t, s.Thread(group, 3).Messages, 2)
+
+	post := withFlags(&tg.Message{ID: 9, Post: true, PeerID: &tg.PeerChannel{ChannelID: chanID}})
+	post.SetReplies(tg.MessageReplies{Comments: true, Replies: 2, ChannelID: 40, MaxID: 12, ReadMaxID: 11})
+	m, _ = s.convert(post)
+	require.Equal(t, &Comments{Group: Channel(40), Count: 2, MaxID: 12, ReadMaxID: 11}, m.Comments)
+	require.True(t, m.Comments.Unread())
+}

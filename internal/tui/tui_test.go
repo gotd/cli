@@ -33,6 +33,9 @@ type fakeBackend struct {
 	// topics is served by LoadTopics; thread by LoadThread.
 	topics *tg.MessagesForumTopics
 	thread []tg.MessageClass
+	// commentsGroup and commentsRoot are served by OpenComments.
+	commentsGroup client.PeerID
+	commentsRoot  int
 }
 
 func (f *fakeBackend) record(s string) {
@@ -63,6 +66,11 @@ func (f *fakeBackend) LoadTopics(_ context.Context, p client.PeerID) error {
 		f.st.ApplyTopics(p, f.topics)
 	}
 	return nil
+}
+
+func (f *fakeBackend) OpenComments(_ context.Context, p client.PeerID, id int) (client.PeerID, int, error) {
+	f.record(fmt.Sprintf("comments %s %d", p, id))
+	return f.commentsGroup, f.commentsRoot, nil
 }
 
 func (f *fakeBackend) ReadTopic(_ context.Context, _ client.PeerID, topic, maxID int) error {
@@ -217,7 +225,7 @@ func runCmd(m *Model, cmd tea.Cmd) {
 		for _, c := range msg {
 			runCmd(m, c)
 		}
-	case errMsg, doneMsg, loadedMsg, searchMsg, dialogsLoadedMsg, callbackMsg, topicsMsg:
+	case errMsg, doneMsg, loadedMsg, searchMsg, dialogsLoadedMsg, callbackMsg, topicsMsg, commentsMsg:
 		_, next := m.Update(msg)
 		runCmd(m, next)
 	default:

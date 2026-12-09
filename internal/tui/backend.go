@@ -22,6 +22,7 @@ type Backend interface {
 	LoadThread(ctx context.Context, peer client.PeerID, topic int, mode client.HistoryMode, anchor int) error
 	LoadTopics(ctx context.Context, peer client.PeerID) error
 	ReadTopic(ctx context.Context, peer client.PeerID, topic, maxID int) error
+	OpenComments(ctx context.Context, peer client.PeerID, id int) (group client.PeerID, root int, err error)
 	Send(ctx context.Context, peer client.PeerID, text string, replyTo int) error
 	Edit(ctx context.Context, peer client.PeerID, id int, text string) error
 	Delete(ctx context.Context, peer client.PeerID, ids []int, revoke bool) error

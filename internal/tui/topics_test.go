@@ -105,3 +105,51 @@ func TestForumAllMessages(t *testing.T) {
 	require.Contains(t, b.calls, "send всем")
 	require.NotContains(t, b.calls, "reply 1")
 }
+
+const (
+	newsID  = 11
+	groupID = 12
+)
+
+func TestOpenComments(t *testing.T) {
+	m, b := newTestModel(t)
+	news := &tg.Channel{ID: newsID, AccessHash: 8, Title: "Новости", Broadcast: true, HasLink: true}
+	news.SetFlags()
+	group := &tg.Channel{ID: groupID, AccessHash: 9, Title: "Обсуждение", Megagroup: true}
+	group.SetFlags()
+	post := &tg.Message{ID: 5, Post: true, PeerID: &tg.PeerChannel{ChannelID: newsID}, Date: int(now.Add(time.Hour).Unix()), Message: "пост"}
+	post.SetReplies(tg.MessageReplies{Comments: true, Replies: 2, ChannelID: groupID, MaxID: 9, ReadMaxID: 8})
+	post.SetFlags()
+	b.st.ApplyDialogs(
+		[]tg.DialogClass{&tg.Dialog{Peer: &tg.PeerChannel{ChannelID: newsID}, TopMessage: 5}},
+		[]tg.MessageClass{post}, nil, []tg.ChatClass{news, group}, true,
+	)
+	b.st.ApplyHistory(client.Channel(newsID), []tg.MessageClass{post}, nil, nil, client.Around, true, true)
+	comment := &tg.Message{ID: 9, PeerID: &tg.PeerChannel{ChannelID: groupID}, FromID: &tg.PeerUser{UserID: bobaID}, Date: int(now.Add(2 * time.Hour).Unix()), Message: "отличный пост"}
+	comment.SetReplyTo(&tg.MessageReplyHeader{ReplyToMsgID: 7})
+	comment.SetFlags()
+	b.thread = []tg.MessageClass{comment}
+	b.commentsGroup, b.commentsRoot = client.Channel(groupID), 7
+	m.applyChanges(client.Changes{Dialogs: true})
+	m.cursor = 0
+
+	press(m, kp("enter"), kp("esc"))
+	require.Equal(t, client.Channel(newsID), m.peer)
+	s := screen(m)
+	require.Contains(t, s, "2 comments •")
+
+	press(m, kp("c"))
+	require.Contains(t, b.calls, "comments channel:11 5")
+	require.Equal(t, client.Channel(groupID), m.peer)
+	require.Equal(t, 7, m.topic)
+	require.Contains(t, b.calls, "thread channel:12 7")
+	s = screen(m)
+	require.Contains(t, s, "Обсуждение › Comments")
+	require.Contains(t, s, "отличный пост")
+	require.NotContains(t, s, "reply to", "a comment is no reply in its thread")
+
+	typeText(m, "согласен")
+	press(m, kp("enter"))
+	require.Contains(t, b.calls, "send согласен")
+	require.Contains(t, b.calls, "reply 7")
+}
