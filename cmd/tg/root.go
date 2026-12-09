@@ -104,6 +104,7 @@ below apply to every command.`,
 
 	root.AddCommand(
 		newInitCmd(a),
+		a.newRPCCmd(),
 		a.newLoginCmd(),
 		a.newLogoutCmd(),
 		a.newAccountsCmd(),
