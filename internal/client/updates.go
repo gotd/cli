@@ -183,6 +183,12 @@ func (s *State) newMessage(m tg.MessageClass) Changes {
 	}
 	if p, ok := s.peers[msg.Peer]; ok && p.Forum {
 		s.addToTopic(msg, &c)
+	} else if msg.TopicID != 0 {
+		// A reply joins its thread, if loaded.
+		if h, ok := s.threads[threadKey{peer: msg.Peer, topic: msg.TopicID}]; ok && h.AtEnd {
+			h.Messages = mergeMessages(h.Messages, []Message{msg})
+			c.history(msg.Peer)
+		}
 	}
 	return c
 }

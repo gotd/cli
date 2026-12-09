@@ -133,7 +133,10 @@ func messageFrom(m tg.MessageClass, n names) (Message, bool) {
 		if m.FromID != nil {
 			msg.From = PeerIDOf(m.FromID)
 		}
-		msg.ReplyTo, msg.TopicID = replyOf(m.ReplyTo)
+		msg.ReplyTo, msg.TopicID = replyOf(m.ReplyTo, msg.Peer)
+		if r, ok := m.GetReplies(); ok && r.Comments {
+			msg.Comments = &Comments{Group: Channel(r.ChannelID), Count: r.Replies, MaxID: r.MaxID, ReadMaxID: r.ReadMaxID}
+		}
 		if f, ok := m.GetFwdFrom(); ok {
 			msg.FwdFrom = forwardName(f, n)
 		}
@@ -155,7 +158,7 @@ func messageFrom(m tg.MessageClass, n names) (Message, bool) {
 		if m.FromID != nil {
 			msg.From = PeerIDOf(m.FromID)
 		}
-		msg.ReplyTo, msg.TopicID = replyOf(m.ReplyTo)
+		msg.ReplyTo, msg.TopicID = replyOf(m.ReplyTo, msg.Peer)
 		if _, ok := m.Action.(*tg.MessageActionTopicCreate); ok {
 			// The first message of a topic is in the topic.
 			msg.TopicID = m.ID
@@ -407,16 +410,24 @@ func capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// replyOf returns the message a reply header replies to and the forum topic
-// it names. A message of a topic that replies to nothing names only the
-// topic, as the reply to the topic's first message.
-func replyOf(r tg.MessageReplyHeaderClass) (replyTo, topic int) {
+// replyOf returns the message a reply header replies to and the thread it
+// is in. A message of a forum topic that replies to nothing names only the
+// topic, as the reply to the topic's first message. Outside a forum, a
+// reply of a channel is in the thread of the message it replies to, which
+// starts there unless the header names its top.
+func replyOf(r tg.MessageReplyHeaderClass, peer PeerID) (replyTo, topic int) {
 	h, ok := r.(*tg.MessageReplyHeader)
 	if !ok {
 		return 0, 0
 	}
 	if !h.ForumTopic {
-		return h.ReplyToMsgID, 0
+		if peer.Kind != KindChannel {
+			return h.ReplyToMsgID, 0
+		}
+		if h.ReplyToTopID != 0 {
+			return h.ReplyToMsgID, h.ReplyToTopID
+		}
+		return h.ReplyToMsgID, h.ReplyToMsgID
 	}
 	if h.ReplyToTopID != 0 {
 		return h.ReplyToMsgID, h.ReplyToTopID
