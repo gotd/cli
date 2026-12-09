@@ -312,3 +312,13 @@ func TestMediaSummary(t *testing.T) {
 	require.Equal(t, "a.pdf 1.5 KB", mediaSummary(file))
 	require.Equal(t, "photo", mediaSummary(&tg.MessageMediaPhoto{}))
 }
+
+func TestUpdateChannelUnknownDialogRefreshes(t *testing.T) {
+	s := newTestState()
+	c := s.ApplyUpdates([]tg.UpdateClass{&tg.UpdateChannel{ChannelID: chanID}}, nil, nil, t0)
+	require.Equal(t, []PeerID{Channel(chanID)}, c.Refresh, "a channel we were added to")
+
+	s.ApplyDialogs([]tg.DialogClass{&tg.Dialog{Peer: &tg.PeerChannel{ChannelID: chanID}}}, nil, nil, nil, false)
+	c = s.ApplyUpdates([]tg.UpdateClass{&tg.UpdateChannel{ChannelID: chanID}}, nil, nil, t0)
+	require.Empty(t, c.Refresh, "a known channel")
+}

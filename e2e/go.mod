@@ -7,7 +7,7 @@ replace github.com/gotd/cli => ../
 require (
 	github.com/gotd/cli v0.0.0-00010101000000-000000000000
 	github.com/gotd/td v0.177.0
-	github.com/gotd/teled v0.5.1-0.20261209083553-1b6297d3a09e
+	github.com/gotd/teled v0.5.1-0.20261209104043-81b2d412ea14
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/zap v1.28.0
 	golang.org/x/sync v0.25.0
