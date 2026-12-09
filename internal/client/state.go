@@ -136,10 +136,15 @@ type State struct {
 	// index maps ids of messages of private chats and basic groups, which
 	// share one sequence per account, to their dialog: updateDeleteMessages
 	// has no peer (tdesktop Data::Session::processMessagesDeleted).
-	index   map[int]PeerID
-	typing  map[PeerID][]Typing
-	pins    map[PeerID]*pinsState
-	folders []Folder
+	index  map[int]PeerID
+	typing map[PeerID][]Typing
+	pins   map[PeerID]*pinsState
+	// bots: commands of bots, from users.getFullUser.
+	bots map[PeerID]BotInfo
+	// usedKeyboard: the newest message whose single-use reply keyboard
+	// was used.
+	usedKeyboard map[PeerID]int
+	folders      []Folder
 	// allDialogs: the whole dialog list is loaded.
 	allDialogs bool
 }
@@ -153,6 +158,9 @@ func NewState() *State {
 		index:     map[int]PeerID{},
 		typing:    map[PeerID][]Typing{},
 		pins:      map[PeerID]*pinsState{},
+
+		bots:         map[PeerID]BotInfo{},
+		usedKeyboard: map[PeerID]int{},
 	}
 }
 

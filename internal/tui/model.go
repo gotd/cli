@@ -51,6 +51,8 @@ type Options struct {
 	Theme   *Theme
 	// Now is the clock, for tests.
 	Now func() time.Time
+	// OpenURL opens links of bot buttons; nil copies them instead.
+	OpenURL func(url string) error
 }
 
 // Model is the root Bubble Tea model.
@@ -94,6 +96,8 @@ type Model struct {
 	mode       composeMode
 	modeMsg    client.Message
 	lastTyping time.Time
+	// cmdSel is the selected bot command suggestion.
+	cmdSel int
 
 	overlay overlay
 
@@ -233,6 +237,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case loadedMsg:
 		cmd := m.onLoaded(msg)
+		return m, cmd
+	case callbackMsg:
+		cmd := m.onCallback(msg)
 		return m, cmd
 	case searchMsg:
 		if s, ok := m.overlay.(*searchOverlay); ok {

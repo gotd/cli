@@ -50,6 +50,11 @@ func (m *Model) composerHeight() int {
 	if m.mode != composeNew {
 		h++
 	}
+	cmds, _ := m.shownCommands()
+	h += len(cmds)
+	if kb := m.keyboard(); kb != nil {
+		h += len(m.keyboardView(kb, m.historyWidth()))
+	}
 	return h
 }
 
@@ -80,6 +85,10 @@ func (m *Model) composerView(width int) string {
 	var b strings.Builder
 	b.WriteString(m.th.Border.Render(strings.Repeat("─", width)))
 	b.WriteByte('\n')
+	for _, l := range m.commandsView(width) {
+		b.WriteString(l)
+		b.WriteByte('\n')
+	}
 	switch m.mode {
 	case composeReply:
 		b.WriteString(truncate(m.th.Gutter.Render("↳ Reply to ")+m.replyPreview(m.modeMsg.ID)+m.th.Faint.Render("  esc cancel"), width))
@@ -92,7 +101,16 @@ func (m *Model) composerView(width int) string {
 	if m.focus == focusComposer {
 		prefix = m.th.Gutter.Render("› ")
 	}
-	lines := strings.Split(m.composer.View(), "\n")
+	view := m.composer.View()
+	if m.composer.Value() == "" {
+		switch kb := m.keyboard(); {
+		case m.canStart():
+			view = m.th.Gutter.Render("[ START ]") + m.th.Faint.Render("  enter to start the bot")
+		case kb != nil && kb.Placeholder != "":
+			view = m.th.Faint.Render(kb.Placeholder)
+		}
+	}
+	lines := strings.Split(view, "\n")
 	for i, l := range lines {
 		if i > 0 {
 			b.WriteByte('\n')
@@ -101,6 +119,12 @@ func (m *Model) composerView(width int) string {
 			b.WriteString(prefix)
 		}
 		b.WriteString(l)
+	}
+	if kb := m.keyboard(); kb != nil {
+		for _, l := range m.keyboardView(kb, width) {
+			b.WriteByte('\n')
+			b.WriteString(l)
+		}
 	}
 	return b.String()
 }
