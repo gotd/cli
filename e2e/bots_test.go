@@ -122,6 +122,22 @@ func startBot(t *testing.T, srv *teledtest.Server) *tg.User {
 	}
 }
 
+// follow waits for the last message of a dialog to be want. Like the TUI
+// at the bottom of a chat, it loads newer messages when the loaded range no
+// longer reaches the end: a refresh of a new dialog may come before the
+// updates of its messages.
+func (a *account) follow(t *testing.T, peer client.PeerID, what, want string) {
+	t.Helper()
+	a.eventually(t, what, func() bool {
+		h := a.State().History(peer)
+		if !h.AtEnd {
+			require.NoError(t, a.LoadHistory(a.ctx(t), peer, client.Newer, 0))
+			h = a.State().History(peer)
+		}
+		return lastText(h) == want
+	})
+}
+
 func TestBot(t *testing.T) {
 	srv := teledtest.NewMemory(t)
 	bot := startBot(t, srv)
@@ -142,7 +158,7 @@ func TestBot(t *testing.T) {
 
 	require.NoError(t, biba.LoadHistory(biba.ctx(t), botID, client.Around, 0))
 	require.NoError(t, biba.Send(biba.ctx(t), botID, "/start", 0))
-	biba.eventually(t, "the menu", func() bool { return lastText(biba.State().History(botID)) == "Sure?" })
+	biba.follow(t, botID, "the menu", "Sure?")
 
 	h := biba.State().History(botID)
 	menu := h.Messages[len(h.Messages)-2]
@@ -163,6 +179,6 @@ func TestBot(t *testing.T) {
 
 	require.NoError(t, biba.Send(biba.ctx(t), botID, "No", 0))
 	biba.State().UseKeyboard(botID, kb.MsgID)
-	biba.eventually(t, "the bot's reply", func() bool { return lastText(biba.State().History(botID)) == "Got No" })
+	biba.follow(t, botID, "the bot's reply", "Got No")
 	require.Nil(t, biba.State().Keyboard(botID))
 }
