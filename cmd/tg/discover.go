@@ -98,7 +98,7 @@ func (a *app) newSubscribeCmd() *cobra.Command {
 				if !ok {
 					return errors.New("not a channel or supergroup")
 				}
-				if _, err := api.ChannelsJoinChannel(ctx, ch.InputChannel()); err != nil {
+				if _, err := api.ChannelsJoinChannel(ctx, &tg.ChannelsJoinChannelRequest{Channel: ch.InputChannel()}); err != nil {
 					return errors.Wrap(err, "channels.joinChannel")
 				}
 				return a.printer.Emit(okResult{OK: true})
