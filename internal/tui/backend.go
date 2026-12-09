@@ -32,6 +32,8 @@ type Backend interface {
 	Pin(ctx context.Context, peer client.PeerID, id int, unpin, oneSide bool) error
 	React(ctx context.Context, peer client.PeerID, id int, emoji string) error
 	Archive(ctx context.Context, peer client.PeerID, archived bool) error
+	LoadBotInfo(ctx context.Context, peer client.PeerID) error
+	PressButton(ctx context.Context, peer client.PeerID, id int, data []byte) (client.CallbackAnswer, error)
 }
 
 var _ Backend = (*client.Client)(nil)

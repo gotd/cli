@@ -38,6 +38,7 @@ func (m *Model) openDialog(peer client.PeerID, anchor int) tea.Cmd {
 	m.selBottom = 0
 	m.readSent = 0
 	m.pinIdx = 0
+	m.cmdSel = 0
 	m.revealed = map[int]bool{}
 	m.loadingOlder, m.loadingNewer = false, false
 	m.mode = composeNew
@@ -51,7 +52,7 @@ func (m *Model) openDialog(peer client.PeerID, anchor int) tea.Cmd {
 	}
 	m.layoutComposer()
 	m.refreshHistory()
-	cmds = append(cmds, m.loadPinned(peer))
+	cmds = append(cmds, m.loadPinned(peer), m.loadBotInfo(peer))
 	if anchor != 0 {
 		return tea.Batch(append(cmds, m.jump(anchor))...)
 	}
@@ -316,6 +317,7 @@ func (m *Model) renderBlock(i, width int) []string {
 		if msg.Text != "" {
 			body = append(body, wrap(renderText(m.th, msg.Text, msg.Entities, m.revealed[msg.ID]), inner)...)
 		}
+		body = append(body, m.buttonsLines(&msg, inner)...)
 		if len(msg.Reactions) > 0 {
 			body = append(body, wrap(m.reactionsLine(&msg), inner)...)
 		}

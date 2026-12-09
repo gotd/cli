@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,10 @@ type fakeBackend struct {
 
 	mu    sync.Mutex
 	calls []string
+
+	// botInfo is served by LoadBotInfo; answer by PressButton.
+	botInfo client.BotInfo
+	answer  client.CallbackAnswer
 }
 
 func (f *fakeBackend) record(s string) {
@@ -108,6 +113,17 @@ func (f *fakeBackend) Archive(_ context.Context, _ client.PeerID, archived bool)
 	}
 	return nil
 }
+func (f *fakeBackend) LoadBotInfo(_ context.Context, p client.PeerID) error {
+	f.record("bot info " + p.String())
+	f.st.SetBotInfo(p, f.botInfo, nil)
+	return nil
+}
+
+func (f *fakeBackend) PressButton(_ context.Context, _ client.PeerID, id int, data []byte) (client.CallbackAnswer, error) {
+	f.record(fmt.Sprintf("press %d %s", id, data))
+	return f.answer, nil
+}
+
 func (f *fakeBackend) Search(context.Context, client.PeerID, string) ([]client.SearchResult, error) {
 	return nil, nil
 }
@@ -176,7 +192,7 @@ func runCmd(m *Model, cmd tea.Cmd) {
 		for _, c := range msg {
 			runCmd(m, c)
 		}
-	case errMsg, doneMsg, loadedMsg, searchMsg, dialogsLoadedMsg:
+	case errMsg, doneMsg, loadedMsg, searchMsg, dialogsLoadedMsg, callbackMsg:
 		_, next := m.Update(msg)
 		runCmd(m, next)
 	default:

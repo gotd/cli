@@ -48,6 +48,9 @@ func keyHelp() [][2]string {
 		{"p", "pin / unpin"},
 		{"P", "go to pinned message"},
 		{"+", "react"},
+		{"b", "bot buttons of a message"},
+		{"/ in composer", "bot commands (tab completes)"},
+		{"ctrl+o", "bot keyboard"},
 		{"A", "archive / unarchive chat"},
 		{"y", "copy text"},
 		{"s", "show spoilers"},
@@ -75,6 +78,11 @@ func (m *Model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		m.overlay = newSearch(m, true)
 		return nil
 	case keyTab:
+		if m.focus == focusComposer {
+			if cmd, ok := m.commandsKey(k); ok {
+				return cmd
+			}
+		}
 		return m.cycleFocus(1)
 	case "shift+tab":
 		return m.cycleFocus(-1)
@@ -245,6 +253,12 @@ func (m *Model) historyKey(k tea.KeyPressMsg) tea.Cmd {
 		if msg, ok := m.selected(); ok && !msg.IsService() {
 			m.overlay = newReactionPicker(m, msg)
 		}
+	case "b":
+		if msg, ok := m.selected(); ok && len(msg.Buttons) > 0 {
+			m.overlay = newButtonsPicker(msg)
+		} else {
+			m.setStatus("no buttons", false)
+		}
 	case "A":
 		return m.toggleArchive(m.peer)
 	case "y":
@@ -286,7 +300,17 @@ func (m *Model) canEdit(msg *client.Message) bool {
 }
 
 func (m *Model) composerKey(k tea.KeyPressMsg) tea.Cmd {
+	if cmd, ok := m.commandsKey(k); ok {
+		return cmd
+	}
 	switch k.String() {
+	case "ctrl+o":
+		if kb := m.keyboard(); kb != nil {
+			m.overlay = newKeyboardPicker(kb)
+		} else {
+			m.setStatus("no bot keyboard", false)
+		}
+		return nil
 	case keyEsc:
 		if m.mode != composeNew {
 			if m.mode == composeEdit {
@@ -319,6 +343,9 @@ func (m *Model) composerKey(k tea.KeyPressMsg) tea.Cmd {
 	var cmd tea.Cmd
 	m.composer, cmd = m.composer.Update(k)
 	m.layoutComposer()
+	if m.composer.Value() != before {
+		m.cmdSel = 0
+	}
 	return tea.Batch(cmd, m.typing(before))
 }
 
@@ -345,6 +372,9 @@ func (m *Model) typing(before string) tea.Cmd {
 
 func (m *Model) submit() tea.Cmd {
 	text := strings.TrimSpace(m.composer.Value())
+	if text == "" && m.canStart() {
+		text = "/start"
+	}
 	if text == "" || m.peer.IsZero() {
 		return nil
 	}
