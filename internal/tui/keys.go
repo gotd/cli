@@ -48,6 +48,7 @@ func keyHelp() [][2]string {
 		{"p", "pin / unpin"},
 		{"P", "go to pinned message"},
 		{"+", "react"},
+		{"c", "comments of a post"},
 		{"b", "bot buttons of a message"},
 		{"/ in composer", "bot commands (tab completes)"},
 		{"ctrl+o", "bot keyboard"},
@@ -249,6 +250,8 @@ func (m *Model) historyKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.togglePin()
 	case "P":
 		return m.jumpPinned()
+	case "c":
+		return m.openComments()
 	case "+":
 		if msg, ok := m.selected(); ok && !msg.IsService() {
 			m.overlay = newReactionPicker(m, msg)

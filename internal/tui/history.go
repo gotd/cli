@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +35,7 @@ func (m *Model) openDialog(peer client.PeerID, anchor int) tea.Cmd {
 	}
 	m.peer = peer
 	m.topic = 0
+	m.threadTitle = ""
 	m.follow = true
 	m.selID = 0
 	m.selBottom = 0
@@ -122,10 +124,37 @@ func (m *Model) onTopics(msg topicsMsg) {
 	}
 }
 
-// topicTitle is the title of the open topic, empty when none is open.
+// openComments opens the comments of the selected post.
+func (m *Model) openComments() tea.Cmd {
+	msg, ok := m.selected()
+	if !ok || msg.Comments == nil {
+		m.setStatus("no comments", false)
+		return nil
+	}
+	ctx, peer := m.ctx, m.peer
+	return func() tea.Msg {
+		group, root, err := m.b.OpenComments(ctx, peer, msg.ID)
+		return commentsMsg{group: group, root: root, err: err}
+	}
+}
+
+func (m *Model) onComments(msg commentsMsg) tea.Cmd {
+	if msg.err != nil {
+		m.setStatus("comments: "+msg.err.Error(), true)
+		return nil
+	}
+	open := m.openDialog(msg.group, 0)
+	m.threadTitle = "Comments"
+	return tea.Batch(open, m.openTopic(msg.root))
+}
+
+// topicTitle is the title of the open thread, empty when none is open.
 func (m *Model) topicTitle() string {
 	if m.topic == 0 {
 		return ""
+	}
+	if m.threadTitle != "" {
+		return m.threadTitle
 	}
 	if t, ok := m.st.Topic(m.peer, m.topic); ok {
 		return t.Title
@@ -293,7 +322,7 @@ func (m *Model) afterHistory() tea.Cmd {
 // readTopic reads the open topic up to maxID when it has unread messages.
 func (m *Model) readTopic(maxID int) tea.Cmd {
 	t, ok := m.st.Topic(m.peer, m.topic)
-	if !ok || maxID <= m.readSent || (t.UnreadCount == 0 && t.ReadInboxMaxID >= maxID) {
+	if maxID <= m.readSent || (ok && t.UnreadCount == 0 && t.ReadInboxMaxID >= maxID) {
 		return nil
 	}
 	m.readSent = maxID
@@ -385,7 +414,8 @@ func (m *Model) renderBlock(i, width int) []string {
 		if msg.FwdFrom != "" {
 			body = append(body, m.th.Faint.Render("Forwarded from ")+m.th.Bold.Render(msg.FwdFrom))
 		}
-		if msg.ReplyTo != 0 {
+		// In a thread, a reply to its first message is no reply.
+		if msg.ReplyTo != 0 && msg.ReplyTo != m.topic {
 			body = append(body, truncate(m.th.Gutter.Render("┃ ")+m.replyPreview(msg.ReplyTo), inner))
 		}
 		if msg.Media != "" {
@@ -397,6 +427,9 @@ func (m *Model) renderBlock(i, width int) []string {
 		body = append(body, m.buttonsLines(&msg, inner)...)
 		if len(msg.Reactions) > 0 {
 			body = append(body, wrap(m.reactionsLine(&msg), inner)...)
+		}
+		if c := msg.Comments; c != nil {
+			body = append(body, m.commentsLine(c))
 		}
 		if len(body) == 0 {
 			body = append(body, m.th.Faint.Render("(empty)"))
@@ -628,4 +661,20 @@ func lastSeen(t, now time.Time) string {
 	default:
 		return t.Local().Format("02.01.06")
 	}
+}
+
+// commentsLine is the comment count of a post, with its unread mark.
+func (m *Model) commentsLine(c *client.Comments) string {
+	text := "Leave a comment"
+	switch {
+	case c.Count == 1:
+		text = "1 comment"
+	case c.Count > 1:
+		text = strconv.Itoa(c.Count) + " comments"
+	}
+	line := m.th.Faint.Render("💬 " + text)
+	if c.Unread() {
+		line += m.th.Gutter.Render(" •")
+	}
+	return line + m.th.Faint.Render("  c")
 }
