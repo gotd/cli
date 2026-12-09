@@ -125,7 +125,7 @@ func (a *app) complete2FA(ctx context.Context, client *telegram.Client, password
 // This lets `tg login --account <new>` work without a prior `tg accounts add`;
 // the default account always exists, and `--account all` is rejected.
 func (a *app) ensureAccount() error {
-	if a.accountFlag == "all" {
+	if a.accountFlag == allAccounts {
 		return errors.New("login needs a single --account, not 'all'")
 	}
 	label := a.accountFlag

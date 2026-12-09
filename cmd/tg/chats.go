@@ -151,7 +151,7 @@ func (a *app) newChatsCmd() *cobra.Command {
 		GroupID: groupMessaging,
 		Long:    "Commands for working with the dialog (chat) list.",
 	}
-	cmd.AddCommand(a.newChatsListCmd())
+	cmd.AddCommand(a.newChatsListCmd(), a.newChatsMetadataCmd())
 	return cmd
 }
 
