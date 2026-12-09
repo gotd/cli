@@ -104,6 +104,11 @@ func (s *State) message(peer PeerID, id int) (Message, bool) {
 			return h.Messages[i], true
 		}
 	}
+	for k, h := range s.threads {
+		if i, found := findMessage(h.Messages, id); found && k.peer == peer {
+			return h.Messages[i], true
+		}
+	}
 	if ds, ok := s.dialogs[peer]; ok && ds.top != nil && ds.top.ID == id {
 		return *ds.top, true
 	}

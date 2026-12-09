@@ -139,6 +139,9 @@ type Message struct {
 	Entities  []tg.MessageEntityClass
 	// ReplyTo is the id of the message this one replies to, 0 if none.
 	ReplyTo int
+	// TopicID is the forum topic of the message: the id of the topic's
+	// first message, 0 for General or outside a forum.
+	TopicID int
 	// FwdFrom is the name of the original author of a forwarded message.
 	FwdFrom string
 	// Media is a short description of the attached media, empty if none.
@@ -165,6 +168,33 @@ type Reaction struct {
 	Count int
 	// Chosen: one of ours.
 	Chosen bool
+}
+
+// GeneralTopic is the id of a forum's General topic, which holds the
+// messages of no other topic.
+const GeneralTopic = 1
+
+// Topic is a topic of a forum.
+type Topic struct {
+	// ID is the id of the topic's first message; General is GeneralTopic.
+	ID             int
+	Title          string
+	IconColor      int
+	Closed         bool
+	TopMessage     int
+	ReadInboxMaxID int
+	// ReadOutboxMaxID: our messages of the topic up to it are read.
+	ReadOutboxMaxID int
+	UnreadCount     int
+	Top             *Message
+}
+
+// TopicKey is the topic a message is in: GeneralTopic when it has none.
+func (m *Message) TopicKey() int {
+	if m.TopicID == 0 {
+		return GeneralTopic
+	}
+	return m.TopicID
 }
 
 // IsService reports whether the message is a service message.
