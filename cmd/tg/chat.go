@@ -59,7 +59,7 @@ func (c chatFullResult) MarshalText(w io.Writer) error {
 
 func (a *app) newChatCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "chat",
+		Use:     peerChat,
 		Short:   "Inspect a chat",
 		GroupID: groupChats,
 		Long:    "Get basic or full information about a chat.",
