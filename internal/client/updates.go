@@ -69,8 +69,13 @@ func (s *State) applyUpdate(u tg.UpdateClass, now time.Time) Changes {
 		}
 		return c
 	case *tg.UpdateChannel:
-		// Rights, title or membership changed: the entity came along.
-		return Changes{Dialogs: true}
+		// Rights, title or membership changed: the entity came along. A
+		// channel we were just added to has no dialog yet: fetch it.
+		c := Changes{Dialogs: true}
+		if _, ok := s.dialogs[Channel(u.ChannelID)]; !ok {
+			c.refresh(Channel(u.ChannelID))
+		}
+		return c
 	default:
 		return s.applyDialogUpdate(u)
 	}
