@@ -63,6 +63,9 @@ func (a *app) newContactsListCmd() *cobra.Command {
 				if !ok {
 					return a.printer.Emit(peerListResult{})
 				}
+				if err := a.remember(ctx, api, contacts.Users, nil); err != nil {
+					return err
+				}
 				return a.printer.Emit(usersToPeerList(contacts.Users))
 			})
 		},
@@ -80,6 +83,9 @@ func (a *app) newContactsSearchCmd() *cobra.Command {
 				found, err := api.ContactsSearch(ctx, &tg.ContactsSearchRequest{Q: args[0], Limit: limit})
 				if err != nil {
 					return errors.Wrap(err, "contacts.search")
+				}
+				if err := a.remember(ctx, api, found.Users, found.Chats); err != nil {
+					return err
 				}
 				ent := entitiesOf(found.Users, found.Chats)
 				var out peerListResult
@@ -111,6 +117,9 @@ func (a *app) newContactsAddCmd() *cobra.Command {
 				if err != nil {
 					return errors.Wrap(err, "contacts.importContacts")
 				}
+				if err := a.remember(ctx, api, res.Users, nil); err != nil {
+					return err
+				}
 				return a.printer.Emit(usersToPeerList(res.Users))
 			})
 		},
@@ -133,11 +142,27 @@ func (a *app) newContactsImportCmd() *cobra.Command {
 				if err != nil {
 					return errors.Wrap(err, "contacts.importContacts")
 				}
+				if err := a.remember(ctx, api, res.Users, nil); err != nil {
+					return err
+				}
 				return a.printer.Emit(usersToPeerList(res.Users))
 			})
 		},
 	}
 	return cmd
+}
+
+// remember stores the access hashes of users and chats in the peer cache, so
+// later commands can address them as "id:<n>".
+func (a *app) remember(ctx context.Context, api *tg.Client, users []tg.UserClass, chats []tg.ChatClass) error {
+	m, err := a.manager(api)
+	if err != nil {
+		return err
+	}
+	if err := m.Apply(ctx, users, chats); err != nil {
+		return errors.Wrap(err, "store peers")
+	}
+	return nil
 }
 
 // readContactsFile parses "phone,first,last" lines into phone contacts.
