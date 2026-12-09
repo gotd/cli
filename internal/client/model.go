@@ -151,6 +151,10 @@ type Message struct {
 	GroupedID  int64
 	// Reactions are the counts of reactions, in server order.
 	Reactions []Reaction
+	// Buttons are the inline keyboard of a bot under the message.
+	Buttons [][]Button
+	// Keyboard is the reply keyboard the message shows, or hides.
+	Keyboard *Keyboard
 }
 
 // Reaction is the count of one reaction to a message.

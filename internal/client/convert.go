@@ -143,6 +143,7 @@ func messageFrom(m tg.MessageClass, n names) (Message, bool) {
 			msg.Media = mediaSummary(m.Media)
 		}
 		msg.Reactions = reactionsOf(m.Reactions)
+		msg.Buttons, msg.Keyboard = markupOf(m.ReplyMarkup)
 		return msg, true
 	case *tg.MessageService:
 		msg := Message{
