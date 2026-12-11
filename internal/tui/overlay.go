@@ -239,6 +239,13 @@ func newPalette(m *Model) *listOverlay {
 			}
 			return m.loadTopics(m.peer)
 		}},
+		{title: "New poll", action: func(m *Model) tea.Cmd {
+			if m.peer.IsZero() {
+				return nil
+			}
+			m.overlay = newPollForm(m)
+			return nil
+		}},
 		{title: "Search in chat", hint: "/", action: func(m *Model) tea.Cmd {
 			if m.peer.IsZero() {
 				return nil

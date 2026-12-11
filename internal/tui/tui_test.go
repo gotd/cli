@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -133,6 +134,21 @@ func (f *fakeBackend) Pin(_ context.Context, _ client.PeerID, id int, unpin, one
 	return nil
 }
 
+func (f *fakeBackend) SendPoll(_ context.Context, _ client.PeerID, p client.NewPoll, reply int) error {
+	f.record(fmt.Sprintf("poll %s %q quiz=%v/%d multiple=%v reply=%d", p.Question, p.Answers, p.Quiz, p.Correct, p.Multiple, reply))
+	return nil
+}
+
+func (f *fakeBackend) Vote(_ context.Context, _ client.PeerID, id int, _ *client.Poll, answers []int) error {
+	f.record(fmt.Sprintf("vote %d %v", id, answers))
+	return nil
+}
+
+func (f *fakeBackend) ClosePoll(_ context.Context, _ client.PeerID, id int, _ *client.Poll) error {
+	f.record(fmt.Sprintf("close poll %d", id))
+	return nil
+}
+
 func (f *fakeBackend) React(_ context.Context, _ client.PeerID, _ int, emoji string) error {
 	f.record("react " + emoji)
 	return nil
@@ -243,6 +259,14 @@ func kp(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "tab":
 		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "down":
+		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "space":
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+	}
+	if c, ok := strings.CutPrefix(s, "ctrl+"); ok {
+		r, _ := utf8.DecodeRuneInString(c)
+		return tea.KeyPressMsg{Code: r, Mod: tea.ModCtrl}
 	}
 	r := []rune(s)
 	return tea.KeyPressMsg{Code: r[0], Text: s}

@@ -418,7 +418,10 @@ func (m *Model) renderBlock(i, width int) []string {
 		if msg.ReplyTo != 0 && msg.ReplyTo != m.topic {
 			body = append(body, truncate(m.th.Gutter.Render("┃ ")+m.replyPreview(msg.ReplyTo), inner))
 		}
-		if msg.Media != "" {
+		switch {
+		case msg.Poll != nil:
+			body = append(body, m.pollLines(&msg, inner)...)
+		case msg.Media != "":
 			body = append(body, m.th.Media.Render("["+msg.Media+"]"))
 		}
 		if msg.Text != "" {

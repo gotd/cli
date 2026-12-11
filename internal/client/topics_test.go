@@ -135,3 +135,51 @@ func TestReplyThreadsOutsideForum(t *testing.T) {
 	require.Equal(t, &Comments{Group: Channel(40), Count: 2, MaxID: 12, ReadMaxID: 11}, m.Comments)
 	require.True(t, m.Comments.Unread())
 }
+
+func TestPolls(t *testing.T) {
+	s := newTestState()
+	peer := Channel(chanID)
+	results := func(min bool, voters ...int) tg.PollResults {
+		r := tg.PollResults{Min: min}
+		for i, n := range voters {
+			v := tg.PollAnswerVoters{Option: []byte{byte('0' + i)}, Chosen: !min && i == 1, Correct: i == 1}
+			v.SetVoters(n)
+			v.SetFlags()
+			r.Results = append(r.Results, v)
+		}
+		r.SetTotalVoters(1)
+		r.SetFlags()
+		return r
+	}
+	poll := tg.Poll{ID: 77, Question: tg.TextWithEntities{Text: "2+2?"}, Quiz: true}
+	for i, a := range []string{"3", "4"} {
+		poll.Answers = append(poll.Answers, &tg.PollAnswer{Text: tg.TextWithEntities{Text: a}, Option: []byte{byte('0' + i)}})
+	}
+	msg := withFlags(&tg.Message{ID: 5, PeerID: &tg.PeerChannel{ChannelID: chanID}, Date: int(t0.Unix()),
+		Media: &tg.MessageMediaPoll{Poll: poll, Results: results(false, 0, 0)}})
+	s.ApplyHistory(peer, []tg.MessageClass{msg}, nil, nil, Around, true, true)
+
+	m, ok := s.Message(peer, 5)
+	require.True(t, ok)
+	require.Equal(t, "poll: 2+2?", m.Media)
+	require.Equal(t, []PollAnswer{{Text: "3", Option: []byte("0")}, {Text: "4", Option: []byte("1"), Chosen: true, Correct: true}}, m.Poll.Answers)
+	require.True(t, m.Poll.Voted())
+
+	// Someone else votes: min results keep our choice; the update names no
+	// message, so the poll is found by id.
+	s.ApplyUpdates([]tg.UpdateClass{&tg.UpdateMessagePoll{PollID: 77, Results: results(true, 1, 1)}}, nil, nil, t0)
+	m, _ = s.Message(peer, 5)
+	require.Equal(t, 1, m.Poll.Answers[0].Voters)
+	require.True(t, m.Poll.Answers[1].Chosen)
+
+	closed := poll
+	closed.Closed = true
+	u := &tg.UpdateMessagePoll{PollID: 77, Results: results(false, 1, 2)}
+	u.SetPeer(&tg.PeerChannel{ChannelID: chanID})
+	u.SetMsgID(5)
+	u.SetPoll(closed)
+	s.ApplyUpdates([]tg.UpdateClass{u}, nil, nil, t0)
+	m, _ = s.Message(peer, 5)
+	require.True(t, m.Poll.Closed)
+	require.Equal(t, 2, m.Poll.Answers[1].Voters)
+}

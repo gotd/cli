@@ -62,6 +62,8 @@ func (s *State) applyUpdate(u tg.UpdateClass, now time.Time) Changes {
 			return Changes{}
 		}
 		return s.messageReactions(PeerIDOf(u.Peer), u.MsgID, u.Reactions)
+	case *tg.UpdateMessagePoll:
+		return s.messagePoll(u)
 	case *tg.UpdateDialogFilter, *tg.UpdateDialogFilters, *tg.UpdateDialogFilterOrder:
 		return Changes{RefetchFolders: true}
 	case *tg.UpdateChannelTooLong:
