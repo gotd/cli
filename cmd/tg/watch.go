@@ -25,21 +25,21 @@ type watchEvent struct {
 }
 
 // messageStream turns incoming new-message updates into watchEvents, filtered by
-// an optional peer id, delivered to onEvent. It is registered before the client
+// an optional peer, delivered to onEvent. It is registered before the client
 // connects and drops events until armed. Safe for concurrent dispatch.
 type messageStream struct {
 	onEvent func(watchEvent)
 
-	mu       sync.Mutex
-	armed    bool
-	filterID int64 // 0 = all peers
+	mu     sync.Mutex
+	armed  bool
+	filter peerRef // zero value = all peers
 }
 
-// arm starts delivering events, limited to filterID when non-zero.
-func (s *messageStream) arm(filterID int64) {
+// arm starts delivering events, limited to the given peer when set.
+func (s *messageStream) arm(filter peerRef) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.armed, s.filterID = true, filterID
+	s.armed, s.filter = true, filter
 }
 
 func (s *messageStream) handle(msg tg.MessageClass, e tg.Entities) {
@@ -51,7 +51,10 @@ func (s *messageStream) handle(msg tg.MessageClass, e tg.Entities) {
 	ev := watchEvent{Peer: describePeer(m.PeerID, ent), Message: buildMessageItem(m, ent)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.armed || (s.filterID != 0 && ev.Peer.ID != s.filterID) {
+	if !s.armed {
+		return
+	}
+	if s.filter.Type != "" && (ev.Peer.Type != s.filter.Type || ev.Peer.ID != s.filter.ID) {
 		return
 	}
 	s.onEvent(ev)
@@ -69,21 +72,25 @@ func (s *messageStream) register(d tg.UpdateDispatcher) {
 	})
 }
 
-// resolveFilterFor resolves an optional peer argument to a filter id, using the
+// resolveFilterFor resolves an optional peer argument to a typed filter, using the
 // given account's peer cache.
-func (a *app) resolveFilterFor(ctx context.Context, api *tg.Client, st *accountState, args []string) (int64, error) {
+func (a *app) resolveFilterFor(ctx context.Context, api *tg.Client, st *accountState, args []string) (peerRef, error) {
 	if len(args) == 0 {
-		return 0, nil
+		return peerRef{}, nil
 	}
 	m, err := a.managerFor(api, st)
 	if err != nil {
-		return 0, err
+		return peerRef{}, err
 	}
 	p, err := resolveManagedPeer(ctx, m, args[0])
 	if err != nil {
-		return 0, errors.Wrapf(err, "resolve %q", args[0])
+		return peerRef{}, errors.Wrapf(err, "resolve %q", args[0])
 	}
-	return p.ID(), nil
+	filter := describeManagedPeer(p)
+	if filter.Type == peerUnknown || filter.ID <= 0 {
+		return peerRef{}, errors.Errorf("invalid peer filter %q", args[0])
+	}
+	return filter, nil
 }
 
 // emitLine writes one streamed event (JSON line or text line) to stdout. When
@@ -184,11 +191,11 @@ func (a *app) watchWith(ctx context.Context, st *accountState, header string, ar
 			if err := requireAuth(ctx, client); err != nil {
 				return err
 			}
-			filterID, err := a.resolveFilterFor(ctx, client.API(), st, args)
+			filter, err := a.resolveFilterFor(ctx, client.API(), st, args)
 			if err != nil {
 				return err
 			}
-			stream.arm(filterID)
+			stream.arm(filter)
 
 			_, _ = fmt.Fprintf(os.Stderr, "Watching %s for new messages (Ctrl-C to stop)…\n", st.label)
 			<-ctx.Done()

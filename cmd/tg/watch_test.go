@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"sync"
 	"testing"
 
+	"github.com/gotd/td/telegram/peers"
 	"github.com/gotd/td/tg"
 )
 
@@ -32,10 +34,10 @@ func TestMessageStreamArm(t *testing.T) {
 	s.register(d) // registered before any update is dispatched
 
 	pushNewMessage(t, d, 7, 1) // dropped: not armed yet
-	s.arm(7)
+	s.arm(peerRef{Type: peerUser, ID: 7})
 	pushNewMessage(t, d, 7, 2)
 	pushNewMessage(t, d, 8, 3) // dropped: other peer
-	s.arm(0)
+	s.arm(peerRef{})
 	pushNewMessage(t, d, 8, 4)
 
 	if len(got) != 2 || got[0] != 2 || got[1] != 4 {
@@ -58,6 +60,43 @@ func TestMessageStreamConcurrentArm(t *testing.T) {
 			pushNewMessage(t, d, 7, i)
 		}
 	}()
-	s.arm(7)
+	s.arm(peerRef{Type: peerUser, ID: 7})
 	wg.Wait()
+}
+
+func TestMessageStreamPeerKind(t *testing.T) {
+	ctx := context.Background()
+	a := &app{configPath: filepath.Join(t.TempDir(), "tg.yaml"), active: &accountState{label: "test"}}
+	api, mock := newTestAPI(t)
+	m, err := a.manager(api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.store.Save(ctx, peers.Key{Prefix: "chats_", ID: 42}, peers.Value{}); err != nil {
+		t.Fatal(err)
+	}
+	mock.Expect().ThenResult(&tg.MessagesChats{Chats: []tg.ChatClass{
+		&tg.Chat{ID: 42, Title: "Group", Photo: &tg.ChatPhotoEmpty{}},
+	}})
+	filter, err := a.resolveFilterFor(ctx, api, a.active, []string{"id:42"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	s := &messageStream{onEvent: func(ev watchEvent) { got = append(got, ev.Peer.Type) }}
+	d := tg.NewUpdateDispatcher()
+	s.register(d)
+	s.arm(filter)
+	err = d.Handle(ctx, &tg.Updates{Updates: []tg.UpdateClass{
+		&tg.UpdateNewMessage{Message: &tg.Message{PeerID: &tg.PeerUser{UserID: 42}}},
+		&tg.UpdateNewChannelMessage{Message: &tg.Message{PeerID: &tg.PeerChannel{ChannelID: 42}}},
+		&tg.UpdateNewMessage{Message: &tg.Message{PeerID: &tg.PeerChat{ChatID: 42}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != peerChat {
+		t.Errorf("delivered %v, want only chat", got)
+	}
 }

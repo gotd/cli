@@ -39,7 +39,9 @@ Saved Messages, which is handy for notes and agent self-messaging.
 
 A peer with no username or phone can be addressed by its numeric id with the
 "id:" prefix (the "id" field in ` + "`tg chats list --output json`" + `), provided
-it has been cached first by running ` + "`tg chats list`" + `.`,
+it has been cached first by running ` + "`tg chats list`" + `.
+If the ID matches more than one peer, specify the type shown in the list
+with id:user:42, id:chat:42 or id:channel:42.`,
 		Example: `  # Message yourself (Saved Messages)
   tg send "hello"
 
@@ -80,7 +82,7 @@ it has been cached first by running ` + "`tg chats list`" + `.`,
 
 	fs := cmd.Flags()
 	fs.StringVarP(&peer, "peer", "p", "",
-		"peer to write (username, phone, deep link, or id:<n>); default: yourself")
+		"peer to write (username, phone, deep link, id:<n> or id:<kind>:<n>); default: yourself")
 	msg.register(fs)
 	registerPeerCompletion(cmd, "peer")
 

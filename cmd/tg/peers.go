@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -29,19 +30,33 @@ type peerManager struct {
 	store *peercache.Storage
 }
 
-// resolveID resolves an "id:<n>" argument to a cached peer. The kind
-// (user/chat/channel) comes from the peer cache; an unseen id is an error that
-// points the user at `tg chats list`.
+// resolveID accepts id:<n> or id:<kind>:<n>. Never guess the kind when
+// more than one cached peer has the same numeric ID.
 func (m *peerManager) resolveID(ctx context.Context, arg string) (peers.Peer, error) {
+	arg = strings.TrimSpace(arg)
 	raw := strings.TrimSpace(strings.TrimPrefix(arg, peerIDPrefix))
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
-		return nil, errors.Wrapf(err, "invalid peer id %q", raw)
+	kind, number, typed := strings.Cut(raw, ":")
+	if !typed {
+		number = raw
+	} else if kind != peercache.KindUser && kind != peercache.KindChat && kind != peercache.KindChannel {
+		return nil, errors.Errorf("invalid peer kind %q (want user, chat or channel)", kind)
 	}
-	kind, ok := m.store.Kind(id)
-	if !ok {
-		return nil, errors.Errorf("peer id %d not in cache; run `tg chats list` (or `tg contacts list`) first so its access hash is stored", id)
+	id, err := strconv.ParseInt(number, 10, 64)
+	if err != nil || id <= 0 {
+		return nil, errors.Errorf("invalid peer id %q", number)
 	}
+
+	kinds := m.store.Kinds(id)
+	switch {
+	case len(kinds) == 0 || (typed && !slices.Contains(kinds, kind)):
+		return nil, errors.Errorf("peer %q not in cache; run `tg chats list` or `tg contacts list` first", arg)
+	case !typed && len(kinds) > 1:
+		return nil, errors.Errorf("ambiguous peer id %d; use id:<kind>:%d (cached kinds: %s)",
+			id, id, strings.Join(kinds, ", "))
+	case !typed:
+		kind = kinds[0]
+	}
+
 	switch kind {
 	case peercache.KindUser:
 		return m.ResolveUserID(ctx, id)

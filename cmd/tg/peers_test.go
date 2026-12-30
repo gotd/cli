@@ -165,3 +165,69 @@ func TestResolveManagedPeerSelf(t *testing.T) {
 		}
 	}
 }
+
+func TestBuilderForAmbiguousID(t *testing.T) {
+	ctx := context.Background()
+	store, err := peercache.Open(filepath.Join(t.TempDir(), "peers.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, prefix := range []string{"users_", "channel_", "chats_"} {
+		if err := store.Save(ctx, peers.Key{Prefix: prefix, ID: 42}, peers.Value{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var calls, sends int
+	api := newFuncAPI(t, func(req bin.Encoder) (bin.Encoder, error) {
+		calls++
+		switch r := req.(type) {
+		case *tg.MessagesGetChatsRequest:
+			return &tg.MessagesChats{Chats: []tg.ChatClass{&tg.Chat{ID: 42, Photo: &tg.ChatPhotoEmpty{}}}}, nil
+		case *tg.MessagesSendMessageRequest:
+			sends++
+			chat, ok := r.Peer.(*tg.InputPeerChat)
+			if !ok || chat.ChatID != 42 {
+				t.Errorf("sent to %v, want chat 42", r.Peer)
+			}
+			reply, ok := r.ReplyTo.(*tg.InputReplyToMessage)
+			if !ok || reply.ReplyToMsgID != 7 {
+				t.Errorf("reply target = %v, want message 7", r.ReplyTo)
+			}
+			return &tg.UpdateShortSentMessage{ID: 1}, nil
+		default:
+			return nil, errors.Errorf("unexpected request %T", req)
+		}
+	})
+	m := &peerManager{Manager: peers.Options{Storage: store}.Build(api), store: store}
+	sender := message.NewSender(api)
+	if _, err := builderFor(ctx, m, sender, "id:42"); err == nil {
+		t.Fatal("expected an error for ambiguous id")
+	}
+	if calls != 0 {
+		t.Fatalf("ambiguous id triggered %d API calls", calls)
+	}
+
+	b, err := builderFor(ctx, m, sender, "id:chat:42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Reply(7).Text(ctx, "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if sends != 1 {
+		t.Errorf("got %d sends, want 1", sends)
+	}
+}
+
+func TestResolveIDWrongKind(t *testing.T) {
+	ctx := context.Background()
+	m := newTestManager(t)
+	if err := m.store.Save(ctx, peers.Key{Prefix: "users_", ID: 42}, peers.Value{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range []string{"id:chat:42", "id:channel:42", "id:other:42", "id::42"} {
+		if _, err := m.resolveID(ctx, arg); err == nil {
+			t.Errorf("unexpectedly resolved %q", arg)
+		}
+	}
+}
