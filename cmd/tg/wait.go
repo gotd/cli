@@ -38,11 +38,11 @@ func (a *app) newWaitCmd() *cobra.Command {
 					if err := requireAuth(ctx, client); err != nil {
 						return err
 					}
-					filterID, err := a.resolveFilterFor(ctx, client.API(), a.active, args)
+					filter, err := a.resolveFilterFor(ctx, client.API(), a.active, args)
 					if err != nil {
 						return err
 					}
-					stream.arm(filterID)
+					stream.arm(filter)
 
 					var timer <-chan time.Time
 					if timeout > 0 {

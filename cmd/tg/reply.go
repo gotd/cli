@@ -19,7 +19,7 @@ func (a *app) newReplyCmd() *cobra.Command {
 		Short:   "Reply to a specific message",
 		GroupID: groupMessaging,
 		Long: `Send a reply to a specific message in a peer's history. The peer is
-me/self, @username, phone, or a t.me link.`,
+me/self, @username, phone, a t.me link, or a cached id:<n> or id:<kind>:<n>.`,
 		Example: `  tg reply @durov 12345 "great post"
   tg reply me 1000 "note to self"`,
 		Args:              cobra.ExactArgs(3),

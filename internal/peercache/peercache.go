@@ -100,22 +100,22 @@ func (s *Storage) Find(_ context.Context, key peers.Key) (peers.Value, bool, err
 	return peers.Value{AccessHash: hash}, ok, nil
 }
 
-// Peer kinds returned by Kind, matching the type names used in CLI output.
+// Peer kinds returned by Kinds, matching the type names used in CLI output.
 const (
 	KindUser    = "user"
 	KindChat    = "chat"
 	KindChannel = "channel"
 )
 
-// Kind reports the cached peer kind ("user", "chat" or "channel") for a numeric
-// id, if the peer has been seen before (e.g. via `tg chats list`). Users and
-// channels are checked before chats so a populated access hash wins.
+// Kinds returns all cached peer kinds for id. Users, basic groups and
+// channels have separate ID spaces, so more than one kind may match.
 //
 // gotd's peers.Storage keys entries as "<prefix>:<id>"; the prefixes are
 // unexported there (telegram/peers/storage.go), so we mirror them here.
-func (s *Storage) Kind(id int64) (string, bool) {
+func (s *Storage) Kinds(id int64) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var kinds []string
 	idStr := strconv.FormatInt(id, 10)
 	for _, kp := range []struct{ kind, prefix string }{
 		{KindUser, "users_"},
@@ -123,10 +123,10 @@ func (s *Storage) Kind(id int64) (string, bool) {
 		{KindChat, "chats_"},
 	} {
 		if _, ok := s.data.Peers[kp.prefix+":"+idStr]; ok {
-			return kp.kind, true
+			kinds = append(kinds, kp.kind)
 		}
 	}
-	return "", false
+	return kinds
 }
 
 // SavePhone implements peers.Storage.

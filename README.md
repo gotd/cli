@@ -72,6 +72,9 @@ Bot login still works too: provide a token via `tg init --token <bot-token>` and
   envelope `{"schema":1,"data":…}` on stdout. Logs, prompts and progress go to stderr.
 - **Consistent peers:** every `<peer>` accepts `me`/`self`, `@username`, a phone number,
   or a `t.me/…` link. Resolved access-hashes are cached locally.
+  After `tg chats list`, use `id:42` for a unique cached ID. If several peers share
+  that ID, specify the type shown in `peer.type` with `id:user:42`, `id:chat:42`
+  (basic group), or `id:channel:42` (channel or supergroup).
 - **Safety:** destructive actions (`delete`, `delete-history`, `unpin-all`) require `--yes`.
 - **Shell completion:** `tg completion bash|zsh|fish|powershell`, with dynamic completion
   for peers, accounts, output format and enum flags.

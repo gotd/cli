@@ -3,6 +3,7 @@ package peercache
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/gotd/td/telegram/peers"
@@ -53,7 +54,7 @@ func TestStorageRoundTrip(t *testing.T) {
 	}
 }
 
-func TestKind(t *testing.T) {
+func TestKinds(t *testing.T) {
 	ctx := context.Background()
 	s, err := Open(filepath.Join(t.TempDir(), "peers.json"))
 	if err != nil {
@@ -70,22 +71,24 @@ func TestKind(t *testing.T) {
 	save("channel_", 7, 222)
 	save("chats_", 9, 0) // basic groups have no access hash
 
+	save("users_", 12, 333)
+	save("chats_", 12, 0)
+	save("channel_", 12, 444)
+
 	cases := []struct {
 		id   int64
-		want string
+		want []string
 	}{
-		{42, KindUser},
-		{7, KindChannel},
-		{9, KindChat},
+		{42, []string{KindUser}},
+		{7, []string{KindChannel}},
+		{9, []string{KindChat}},
+		{12, []string{KindUser, KindChannel, KindChat}},
+		{99999, nil},
 	}
 	for _, c := range cases {
-		got, ok := s.Kind(c.id)
-		if !ok || got != c.want {
-			t.Errorf("Kind(%d) = %q, %v; want %q", c.id, got, ok, c.want)
+		if got := s.Kinds(c.id); !slices.Equal(got, c.want) {
+			t.Errorf("Kinds(%d) = %v, want %v", c.id, got, c.want)
 		}
-	}
-	if got, ok := s.Kind(99999); ok {
-		t.Errorf("Kind(99999) = %q, %v; want not found", got, ok)
 	}
 }
 

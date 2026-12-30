@@ -70,7 +70,7 @@ func TestRememberStoresContacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kind, ok := store.Kind(7); !ok || kind != peercache.KindUser {
-		t.Errorf("Kind(7) = %q, %v; want user", kind, ok)
+	if kinds := store.Kinds(7); len(kinds) != 1 || kinds[0] != peercache.KindUser {
+		t.Errorf("Kinds(7) = %v, want [user]", kinds)
 	}
 }
